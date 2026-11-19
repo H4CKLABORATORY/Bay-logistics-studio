@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { api } from '../api';
-import { buildSceneModel, isOccupied, validatePosition } from '../../shared/warehouse3d';
+import { buildSceneModel, isOccupied, validatePosition, withRequiredId } from '../../shared/warehouse3d';
 import type { InvLocation, InvMovement, InvStockRow, Warehouse } from '../../shared/types';
 
 interface Selected {
@@ -51,7 +51,7 @@ export default function Warehouse3D() {
         if (!gl) { setWebglOk(false); return; }
         const model = buildSceneModel(
           { widthM: wh.widthM, depthM: wh.depthM, heightM: wh.heightM },
-          locs, pallets, boxes,
+          withRequiredId(locs), withRequiredId(pallets), withRequiredId(boxes),
         );
         const mount = mountRef.current;
         if (!mount) return;

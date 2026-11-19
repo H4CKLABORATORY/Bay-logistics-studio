@@ -115,6 +115,18 @@ export interface SceneModel {
   legend: { occupied: string; free: string; pallet: string; box: string };
 }
 
+/**
+ * Narrow DB-row shapes (whose id is optional in src/shared/types.ts
+ * because the same interfaces double as create-input, before the DB
+ * assigns an id) to the rows that really carry an id. Rows without an
+ * id cannot be placed in the scene — they have no DB identity to select
+ * or move stock by — so they are dropped here, in one tested place,
+ * instead of being cast at every call site.
+ */
+export function withRequiredId<T extends { id?: number }>(rows: readonly T[]): Array<T & { id: number }> {
+  return rows.filter((r): r is T & { id: number } => typeof r.id === "number");
+}
+
 /** Build the plain scene model from DB rows. No renderer, no WebGL — this
  *  is what the headless smoke test exercises. */
 export function buildSceneModel(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { buildSceneModel, gridToWorld, isInsideWarehouse, isOccupied, validatePosition, worldToGrid, DEFAULT_WAREHOUSE_DIMS } from '../src/shared/warehouse3d';
+import { buildSceneModel, gridToWorld, isInsideWarehouse, isOccupied, validatePosition, withRequiredId, worldToGrid, DEFAULT_WAREHOUSE_DIMS } from '../src/shared/warehouse3d';
 
 const DIMS = DEFAULT_WAREHOUSE_DIMS; // 30 x 20 x 6 m
 
@@ -89,5 +89,29 @@ describe('scene model from DB rows (headless, no WebGL)', () => {
     const locMesh = scene.children[1] as THREE.Mesh;
     expect(locMesh.position.x).toBe(6);
     expect(locMesh.position.z).toBe(4);
+  });
+});
+
+describe("withRequiredId (DB rows -> scene rows)", () => {
+  it("keeps rows that carry an id and preserves their fields", () => {
+    const rows = [
+      { id: 7, code: "A-01-01-01", x: 6, y: 1.8, z: 4, stockQty: 3 },
+      { id: 8, code: "A-01-01-02", x: 6, y: 1.8, z: 6, stockQty: 0 },
+    ];
+    const out = withRequiredId(rows);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toEqual(rows[0]);
+    expect(out[1].id).toBe(8);
+  });
+  it("drops rows without an id (create-input shapes have no DB identity)", () => {
+    const rows: Array<{ id?: number; code: string }> = [
+      { code: "UNSAVED" },
+      { id: 3, code: "A-01-01-03" },
+      { id: undefined, code: "ALSO-UNSAVED" },
+    ];
+    expect(withRequiredId(rows)).toEqual([{ id: 3, code: "A-01-01-03" }]);
+  });
+  it("empty input stays empty", () => {
+    expect(withRequiredId([])).toEqual([]);
   });
 });

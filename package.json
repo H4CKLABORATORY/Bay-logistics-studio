@@ -35,7 +35,8 @@
     "postinstall": "electron-builder install-app-deps",
     "start": "electron .",
     "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.main.json",
     "test:watch": "vitest"
   },
-  "version": "0.4.1"
+  "version": "0.4.2"
 }
