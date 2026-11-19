@@ -17,7 +17,7 @@ export interface BolsByPeriodEntry {
   bolCount: number;
   totalItems: number;
   totalQty: number;
-  totalWeight: number;
+  totalWeight: number; // always pounds (lb): kg entries are converted, see weightToLb
 }
 
 export interface BolsByCustomerEntry {
@@ -68,13 +68,31 @@ export interface ReportInventoryResult {
   boxCount: number;
 }
 
-/** Parse a weight string ("12", "12.5 lb", "") to a number; non-numeric -> 0. */
+/** Parse a weight string ("12", "12.5 lb", "") to a number; non-numeric -> 0.
+ *  This is the RAW numeric value in whatever unit was entered - use
+ *  weightToLb when summing weights that may mix units. */
 export function parseWeight(raw: string | null | undefined): number {
   if (!raw) return 0;
   const m = String(raw).match(/-?\d+(\.\d+)?/);
   if (!m) return 0;
   const n = parseFloat(m[0]);
   return Number.isFinite(n) ? n : 0;
+}
+
+/** Pounds per kilogram (exact international avoirdupois definition). */
+export const LB_PER_KG = 2.2046226218;
+
+/**
+ * Weight of one entered string expressed in pounds (lb).
+ * Validation (src/shared/validation.ts) only allows a bare number or a
+ * number followed by lb/lbs/kg, so: "kg" converts with LB_PER_KG, and a
+ * bare number or lb/lbs is already pounds (the house unit on the BOL).
+ * Non-numeric input counts as 0, same as parseWeight.
+ */
+export function weightToLb(raw: string | null | undefined): number {
+  const n = parseWeight(raw);
+  if (n === 0) return 0;
+  return /kg/i.test(String(raw)) ? n * LB_PER_KG : n;
 }
 
 /** Monday (YYYY-MM-DD) of the week containing `dateStr` (YYYY-MM-DD). */
@@ -95,7 +113,7 @@ export function groupBolsByPeriod(rows: ReportBolRow[], granularity: 'day' | 'we
     cur.bolCount += 1;
     cur.totalItems += r.itemCount;
     cur.totalQty += r.totalQty;
-    cur.totalWeight += r.weights.reduce((sum, w) => sum + parseWeight(w), 0);
+    cur.totalWeight += r.weights.reduce((sum, w) => sum + weightToLb(w), 0);
     map.set(key, cur);
   }
   return [...map.values()].sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0));

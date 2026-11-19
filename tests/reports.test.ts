@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generateReportPdf, safePdfText } from '../src/main/reportPdf';
 import {
   csvEscape, defaultRange, groupBolsByCustomer, groupBolsByPeriod,
-  isValidDateRange, parseWeight, rowsToCsv, summarizeInventory,
+  isValidDateRange, parseWeight, rowsToCsv, summarizeInventory, weightToLb, LB_PER_KG,
   summarizeMovements, weekStart,
   type ReportBolRow, type ReportMovementRow,
 } from '../src/shared/reports';
@@ -51,19 +51,34 @@ describe('weekStart', () => {
   });
 });
 
+describe('weightToLb', () => {
+  it('converts kg to lb and leaves lb / bare numbers as pounds', () => {
+    expect(weightToLb('7 kg')).toBeCloseTo(7 * LB_PER_KG, 10);
+    expect(weightToLb('7 KG')).toBeCloseTo(7 * LB_PER_KG, 10);
+    expect(weightToLb('2.5 lb')).toBe(2.5);
+    expect(weightToLb('2.5 lbs')).toBe(2.5);
+    expect(weightToLb('10')).toBe(10);
+    expect(weightToLb('')).toBe(0);
+    expect(weightToLb('n/a')).toBe(0);
+    expect(weightToLb(undefined)).toBe(0);
+  });
+});
+
 describe('groupBolsByPeriod', () => {
-  it('groups by day with counts, items, qty and summed weight', () => {
+  it('groups by day with counts, items, qty and weight summed in lb', () => {
     const out = groupBolsByPeriod(bols, 'day');
-    expect(out).toEqual([
-      { period: '2026-11-02', bolCount: 2, totalItems: 3, totalQty: 8, totalWeight: 12.5 },
-      { period: '2026-11-04', bolCount: 1, totalItems: 1, totalQty: 1, totalWeight: 7 },
-    ]);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ period: '2026-11-02', bolCount: 2, totalItems: 3, totalQty: 8 });
+    expect(out[0].totalWeight).toBeCloseTo(12.5, 10);
+    expect(out[1]).toMatchObject({ period: '2026-11-04', bolCount: 1, totalItems: 1, totalQty: 1 });
+    // '7 kg' must count as ~15.43 lb, not 7 - kg and lb never sum raw.
+    expect(out[1].totalWeight).toBeCloseTo(7 * LB_PER_KG, 10);
   });
   it('groups by week into one bucket for the same week', () => {
     const out = groupBolsByPeriod(bols, 'week');
-    expect(out).toEqual([
-      { period: '2026-11-02', bolCount: 3, totalItems: 4, totalQty: 9, totalWeight: 19.5 },
-    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ period: '2026-11-02', bolCount: 3, totalItems: 4, totalQty: 9 });
+    expect(out[0].totalWeight).toBeCloseTo(12.5 + 7 * LB_PER_KG, 10);
   });
   it('returns [] for no rows', () => {
     expect(groupBolsByPeriod([], 'day')).toEqual([]);

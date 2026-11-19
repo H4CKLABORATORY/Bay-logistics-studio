@@ -112,7 +112,7 @@ export default function Reports() {
           <div className="grid">
             <div className="stat"><div className="num">{bols.length}</div><div className="lbl">BOLs in range</div></div>
             <div className="stat"><div className="num">{byPeriod.reduce((s, r) => s + r.totalQty, 0)}</div><div className="lbl">Total quantity</div></div>
-            <div className="stat"><div className="num">{byPeriod.reduce((s, r) => s + r.totalWeight, 0).toFixed(1)}</div><div className="lbl">Total weight (as entered)</div></div>
+            <div className="stat"><div className="num">{byPeriod.reduce((s, r) => s + r.totalWeight, 0).toFixed(1)}</div><div className="lbl">Total weight (lb)</div></div>
           </div>
           <h2>BOLs by {granularity === 'day' ? 'day' : 'week'}</h2>
           {byPeriod.length === 0 ? <div className="card"><p className="empty">No BOLs in this range.</p></div> : (
