@@ -145,6 +145,21 @@ describe('CSV helpers', () => {
     expect(csvEscape('say "hi"')).toBe('"say ""hi"""');
     expect(rowsToCsv(['a', 'b'], [[1, 'x,y'], [2, 'z']])).toBe('a,b\r\n1,"x,y"\r\n2,z\r\n');
   });
+  it('neutralises spreadsheet formulas in text cells (=, +, -, @, also behind blanks)', () => {
+    expect(csvEscape('=2+5')).toBe("'=2+5");
+    expect(csvEscape('+2+5')).toBe("'+2+5");
+    expect(csvEscape('-2+5')).toBe("'-2+5");
+    expect(csvEscape('@SUM(A1:A2)')).toBe("'@SUM(A1:A2)");
+    expect(csvEscape('  =2+5')).toBe("'  =2+5");
+    expect(csvEscape('\t=2+5')).toBe("'\t=2+5");
+    expect(rowsToCsv(['Customer', 'BOLs'], [['=Acme', 3]])).toBe("Customer,BOLs\r\n'=Acme,3\r\n");
+  });
+  it('does not touch numbers or ordinary text with - or @ mid-string', () => {
+    expect(csvEscape(-5)).toBe('-5');
+    expect(csvEscape(0)).toBe('0');
+    expect(csvEscape('Acme - Road')).toBe('Acme - Road');
+    expect(csvEscape('acme@example.com')).toBe('acme@example.com');
+  });
 });
 
 describe('isValidDateRange / defaultRange', () => {

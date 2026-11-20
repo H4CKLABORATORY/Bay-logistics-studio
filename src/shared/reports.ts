@@ -181,7 +181,15 @@ export function summarizeInventory(rows: ReportInventoryRow[], palletCount: numb
 // ---- CSV ----
 
 export function csvEscape(value: string | number): string {
-  const s = String(value);
+  let s = String(value);
+  // Spreadsheet formula injection: report cells carry free text from the DB
+  // (customer names, SKUs, item names), and a cell whose first non-blank
+  // character is =, +, - or @ is EXECUTED as a formula when the CSV opens in
+  // Excel / Sheets / LibreOffice (leading spaces or a tab do not protect it;
+  // the apps trim them first). Prefixing a single quote is the spreadsheet
+  // text marker: the cell shows as literal text and never runs. Numbers are
+  // not text cells and stay untouched (a numeric -5 must stay -5).
+  if (typeof value === 'string' && /^[ \t\r\n]*[=+\-@]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
