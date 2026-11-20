@@ -2,6 +2,7 @@
 // Pure function — covered by Vitest. Best-effort: unmatched lines are ignored,
 // never invented. The caller shows the parsed result for review before saving.
 import type { BolDocument, BolItem } from './types';
+import { DATE_ONLY_RE, isValidCalendarDate } from './dates';
 
 const FIELD_PATTERNS: Array<{ keys: string[]; field: keyof BolDocument }> = [
   { keys: ['BOL NUMBER', 'BOL NO', 'BOL #', 'BOL'], field: 'bolNumber' },
@@ -56,6 +57,42 @@ export function parseItemLine(line: string): BolItem | null {
   return null;
 }
 
+const MONTH_BY_PREFIX: Record<string, number> = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+
+function toIsoDate(year: number, month: number, day: number): string | null {
+  const iso = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return isValidCalendarDate(iso) ? iso : null;
+}
+
+/** Parse a DATE line value into YYYY-MM-DD, or null when it is not a real
+ *  calendar date. Supported: "2026-11-06", "Nov 6, 2026" / "November 6,
+ *  2026", "6 Nov 2026" and US "11/06/2026". Never uses the Date parser:
+ *  it ROLLS impossible dates over (Feb 30 -> Mar 2) instead of failing,
+ *  which silently entered a different date than the email said; the old
+ *  fallback also passed "2026-13-01" through raw. An impossible or
+ *  unrecognized date is left unset (best-effort: never invented), so the
+ *  review form asks for the date instead of saving a wrong one. */
+export function parseDateText(raw: string): string | null {
+  const text = raw.trim();
+  if (DATE_ONLY_RE.test(text)) return isValidCalendarDate(text) ? text : null;
+  const slash = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (slash) return toIsoDate(Number(slash[3]), Number(slash[1]), Number(slash[2]));
+  const monthFirst = text.match(/^([A-Za-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i);
+  if (monthFirst) {
+    const month = MONTH_BY_PREFIX[monthFirst[1].slice(0, 3).toLowerCase()];
+    return month ? toIsoDate(Number(monthFirst[3]), month, Number(monthFirst[2])) : null;
+  }
+  const dayFirst = text.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)\.?,?\s+(\d{4})$/i);
+  if (dayFirst) {
+    const month = MONTH_BY_PREFIX[dayFirst[2].slice(0, 3).toLowerCase()];
+    return month ? toIsoDate(Number(dayFirst[3]), month, Number(dayFirst[1])) : null;
+  }
+  return null;
+}
+
 export function parseEmailToBol(
   raw: string,
   template: BolDocument['template'] = 'warehouse',
@@ -78,12 +115,8 @@ export function parseEmailToBol(
     // Date: "DATE: 2026-11-06" or "DATE: Nov 6, 2026"
     const dateMatch = line.match(/^DATE\s*[:\-]\s*(.+)$/i);
     if (dateMatch) {
-      const parsed = new Date(dateMatch[1].trim());
-      if (!Number.isNaN(parsed.getTime())) {
-        result.date = parsed.toISOString().slice(0, 10);
-      } else if (/^\d{4}-\d{2}-\d{2}$/.test(dateMatch[1].trim())) {
-        result.date = dateMatch[1].trim();
-      }
+      const iso = parseDateText(dateMatch[1]);
+      if (iso) result.date = iso;
       continue;
     }
 

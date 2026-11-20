@@ -63,3 +63,31 @@ describe('parseItemLine', () => {
     expect(parseItemLine('')).toBeNull();
   });
 });
+
+describe('parseEmailToBol date line', () => {
+  const dateOf = (text: string) =>
+    parseEmailToBol(`BOL NUMBER: BOL-1\nDATE: ${text}\nSHIP FROM: A\n`, 'warehouse').date;
+  it('rejects impossible ISO dates instead of rolling them over', () => {
+    expect(dateOf('2026-02-30')).toBeUndefined();
+    expect(dateOf('2026-04-31')).toBeUndefined();
+    expect(dateOf('2023-02-29')).toBeUndefined();
+    expect(dateOf('2026-13-01')).toBeUndefined();
+  });
+  it('rejects impossible month-name and slash dates', () => {
+    expect(dateOf('Feb 30, 2026')).toBeUndefined();
+    expect(dateOf('Feb 29, 2023')).toBeUndefined();
+    expect(dateOf('30 Feb 2026')).toBeUndefined();
+    expect(dateOf('02/30/2026')).toBeUndefined();
+    expect(dateOf('13/01/2026')).toBeUndefined();
+  });
+  it('keeps real dates in every supported format', () => {
+    expect(dateOf('2026-11-06')).toBe('2026-11-06');
+    expect(dateOf('2024-02-29')).toBe('2024-02-29');
+    expect(dateOf('Nov 6, 2026')).toBe('2026-11-06');
+    expect(dateOf('November 6, 2026')).toBe('2026-11-06');
+    expect(dateOf('Feb 29, 2024')).toBe('2024-02-29');
+    expect(dateOf('6 Nov 2026')).toBe('2026-11-06');
+    expect(dateOf('11/06/2026')).toBe('2026-11-06');
+    expect(dateOf('02/29/2024')).toBe('2024-02-29');
+  });
+});
