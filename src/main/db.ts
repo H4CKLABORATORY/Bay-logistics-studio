@@ -160,6 +160,20 @@ const MIGRATIONS = [
   ...Object.values(CATALOG_TABLES).map((t) => t.create),
 ];
 
+/** Escape user search text for a SQL LIKE pattern used with ESCAPE '\':
+ *  backslash first, then the LIKE wildcards % and _, so the typed text is
+ *  matched literally — a search for '%' must not return every row, and the
+ *  SKU HOOK_5T (underscores are legal in SKUs, see SKU_RE) must not also
+ *  match HOOK-5T. */
+export function escapeLike(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+}
+
+/** LIKE contains-pattern for user search text (see escapeLike). */
+export function likeContains(text: string): string {
+  return `%${escapeLike(text)}%`;
+}
+
 export class Store {
   private db: Database.Database;
 
@@ -303,7 +317,7 @@ export class Store {
 
   // ---- BOL ----
   listBols(search = ''): BolDocument[] {
-    const q = `%${search}%`;
+    const q = likeContains(search);
     // The list search promises BOL / RR / customer / project (BolList
     // placeholder, README). Header fields match directly; the other three
     // live outside bol_documents — RR # on line items (bol_items, indexed
@@ -313,11 +327,11 @@ export class Store {
     // match, and avoids column collisions with SELECT *.
     const rows = (search
       ? this.db.prepare(
-          `SELECT * FROM bol_documents WHERE bol_number LIKE ? OR job_number LIKE ? OR ship_from LIKE ?
-           OR delivery_address LIKE ? OR request_by LIKE ?
-           OR EXISTS (SELECT 1 FROM bol_items bi WHERE bi.bol_id = bol_documents.id AND bi.rr_number LIKE ?)
-           OR EXISTS (SELECT 1 FROM customers c WHERE c.id = bol_documents.customer_id AND c.name LIKE ?)
-           OR EXISTS (SELECT 1 FROM projects p WHERE p.id = bol_documents.project_id AND p.name LIKE ?)
+          `SELECT * FROM bol_documents WHERE bol_number LIKE ? ESCAPE '\\' OR job_number LIKE ? ESCAPE '\\' OR ship_from LIKE ? ESCAPE '\\'
+           OR delivery_address LIKE ? ESCAPE '\\' OR request_by LIKE ? ESCAPE '\\'
+           OR EXISTS (SELECT 1 FROM bol_items bi WHERE bi.bol_id = bol_documents.id AND bi.rr_number LIKE ? ESCAPE '\\')
+           OR EXISTS (SELECT 1 FROM customers c WHERE c.id = bol_documents.customer_id AND c.name LIKE ? ESCAPE '\\')
+           OR EXISTS (SELECT 1 FROM projects p WHERE p.id = bol_documents.project_id AND p.name LIKE ? ESCAPE '\\')
            ORDER BY updated_at DESC, id DESC`,
         ).all(q, q, q, q, q, q, q, q)
       : this.db.prepare(`SELECT * FROM bol_documents ORDER BY updated_at DESC, id DESC`).all()) as Record<string, unknown>[];
@@ -477,9 +491,9 @@ export class Store {
   listCatalog(kind: CatalogKind, search = ''): CatalogRecord[] {
     const cols = CATALOG_TABLES[kind].columns;
     const nameCol = kind === 'items' ? 'model' : kind === 'addresses' ? 'label' : 'name';
-    const q = `%${search}%`;
+    const q = likeContains(search);
     const rows = (search
-      ? this.db.prepare(`SELECT * FROM ${kind} WHERE ${nameCol} LIKE ? ORDER BY ${nameCol} ASC`).all(q)
+      ? this.db.prepare(`SELECT * FROM ${kind} WHERE ${nameCol} LIKE ? ESCAPE '\\' ORDER BY ${nameCol} ASC`).all(q)
       : this.db.prepare(`SELECT * FROM ${kind} ORDER BY ${nameCol} ASC`).all()) as Record<string, unknown>[];
     return rows.map((r) => ({ ...r }));
   }
@@ -596,9 +610,9 @@ export class Store {
   }
 
   listInvItems(search = ''): InvItem[] {
-    const q = `%${search}%`;
+    const q = likeContains(search);
     const rows = (search
-      ? this.db.prepare(`SELECT * FROM inv_items WHERE sku LIKE ? OR name LIKE ? OR customer LIKE ? OR project LIKE ? ORDER BY name ASC`).all(q, q, q, q)
+      ? this.db.prepare(`SELECT * FROM inv_items WHERE sku LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR customer LIKE ? ESCAPE '\\' OR project LIKE ? ESCAPE '\\' ORDER BY name ASC`).all(q, q, q, q)
       : this.db.prepare(`SELECT * FROM inv_items ORDER BY name ASC`).all()) as Record<string, unknown>[];
     return rows.map((r) => this.rowToInvItem(r));
   }
@@ -750,11 +764,11 @@ export class Store {
    *  an RR search finds BOL line items with that RR, the BOLs they belong to,
    *  and every inventory movement linked to those BOLs (or carrying that RR). */
   searchInventory(query: string): InventorySearchResult {
-    const q = `%${query.trim()}%`;
+    const q = likeContains(query.trim());
     const items = this.listInvItems(query.trim());
     const bolRows = this.db.prepare(
       `SELECT DISTINCT b.id AS bol_id, b.bol_number, bi.rr_number FROM bol_items bi
-       JOIN bol_documents b ON b.id = bi.bol_id WHERE bi.rr_number LIKE ? ORDER BY b.bol_number ASC`,
+       JOIN bol_documents b ON b.id = bi.bol_id WHERE bi.rr_number LIKE ? ESCAPE '\\' ORDER BY b.bol_number ASC`,
     ).all(q) as Record<string, unknown>[];
     const bols = bolRows.map((r) => ({ id: r.bol_id as number, bolNumber: String(r.bol_number), rrNumber: String(r.rr_number ?? '') }));
     const bolIds = [...new Set(bols.map((b) => b.id))];
@@ -767,7 +781,7 @@ export class Store {
          LEFT JOIN bol_documents b ON b.id = mv.bol_id
          LEFT JOIN inv_locations fl ON fl.id = mv.from_location_id
          LEFT JOIN inv_locations tl ON tl.id = mv.to_location_id
-         WHERE mv.bol_id IN (${placeholders}) OR mv.rr_number LIKE ?
+         WHERE mv.bol_id IN (${placeholders}) OR mv.rr_number LIKE ? ESCAPE '\\'
          ORDER BY mv.created_at DESC, mv.id DESC`,
       ).all(...bolIds, q) as Record<string, unknown>[];
       movements = rows.map((r) => this.rowToMovement(r));
@@ -778,7 +792,7 @@ export class Store {
          LEFT JOIN bol_documents b ON b.id = mv.bol_id
          LEFT JOIN inv_locations fl ON fl.id = mv.from_location_id
          LEFT JOIN inv_locations tl ON tl.id = mv.to_location_id
-         WHERE mv.rr_number LIKE ? OR i.sku LIKE ?
+         WHERE mv.rr_number LIKE ? ESCAPE '\\' OR i.sku LIKE ? ESCAPE '\\'
          ORDER BY mv.created_at DESC, mv.id DESC`,
       ).all(q, q) as Record<string, unknown>[];
       movements = rows.map((r) => this.rowToMovement(r));

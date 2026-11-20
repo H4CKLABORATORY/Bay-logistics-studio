@@ -154,3 +154,55 @@ describe('listBols search (BOL / RR / customer / project)', () => {
     expect(store.listBols('RR-50').map((b) => b.bolNumber)).toEqual(['BOL-00903']);
   });
 });
+
+describe('search treats % and _ literally (LIKE escape)', () => {
+  it('BOL list: _ is not a single-char wildcard and % is not a match-all', () => {
+    const store = new Store(':memory:');
+    const mk = (n: string) =>
+      store.createBol({
+        ...blankBol('warehouse'), bolNumber: n, date: '2026-11-19', shipFrom: 'WH',
+        deliveryAddress: '1 Main St', requestBy: 'Sam',
+        items: [{ quantity: 1, modelDescription: 'X', rrNumber: '1', weight: '' }],
+      });
+    mk('BOL-A_B');
+    mk('BOL-AXB');
+    const nums = (q: string) => store.listBols(q).map((b) => b.bolNumber).sort();
+    expect(nums('A_B')).toEqual(['BOL-A_B']); // _ must not match 'X'
+    expect(nums('%')).toEqual([]); // no searched field contains a literal %
+    expect(nums('BOL-')).toEqual(['BOL-AXB', 'BOL-A_B']); // plain substring unchanged
+  });
+
+  it('inventory items: a SKU underscore does not match a dash (SKU_RE allows _)', () => {
+    const store = new Store(':memory:');
+    store.createInvItem({ sku: 'HOOK_5T', name: 'Underscore hook', description: '', unit: '', weight: '', customer: '', project: '' });
+    store.createInvItem({ sku: 'HOOK-5T', name: 'Dash hook', description: '', unit: '', weight: '', customer: '', project: '' });
+    const skus = (q: string) => store.listInvItems(q).map((i) => i.sku).sort();
+    expect(skus('HOOK_5T')).toEqual(['HOOK_5T']);
+    expect(skus('%')).toEqual([]);
+    expect(skus('_')).toEqual(['HOOK_5T']); // only the field with a literal _
+    expect(skus('HOOK')).toEqual(['HOOK-5T', 'HOOK_5T']);
+  });
+
+  it('catalogs: _ and % are literal', () => {
+    const store = new Store(':memory:');
+    store.createCatalog('customers', { name: 'A_B Co', contact: '', phone: '', email: '', address: '' });
+    store.createCatalog('customers', { name: 'AXB Co', contact: '', phone: '', email: '', address: '' });
+    const names = (q: string) => store.listCatalog('customers', q).map((r) => String(r.name)).sort();
+    expect(names('A_B')).toEqual(['A_B Co']);
+    expect(names('%')).toEqual([]);
+  });
+
+  it('inventory search: RR _ is literal in BOL hits and % finds nothing', () => {
+    const store = new Store(':memory:');
+    const mk = (n: string, rr: string) =>
+      store.createBol({
+        ...blankBol('warehouse'), bolNumber: n, date: '2026-11-19', shipFrom: 'WH',
+        deliveryAddress: '1 Main St', requestBy: 'Sam',
+        items: [{ quantity: 1, modelDescription: 'X', rrNumber: rr, weight: '' }],
+      });
+    mk('BOL-RR1', 'RR_9');
+    mk('BOL-RR2', 'RRX9');
+    expect(store.searchInventory('RR_9').bols.map((b) => b.bolNumber)).toEqual(['BOL-RR1']);
+    expect(store.searchInventory('%').bols).toEqual([]);
+  });
+});
