@@ -881,17 +881,31 @@ export class Store {
 
   getReportInventory(): ReportInventoryResult {
     const rows = this.db.prepare(
-      `SELECT i.sku AS sku, i.name AS name, COALESCE(SUM(s.quantity), 0) AS totalQty,
+      `SELECT i.id AS itemId, i.sku AS sku, i.name AS name, COALESCE(SUM(s.quantity), 0) AS totalQty,
               COUNT(DISTINCT CASE WHEN s.quantity > 0 THEN s.location_id END) AS locationsUsed
        FROM inv_items i LEFT JOIN inv_stock s ON s.item_id = i.id
        GROUP BY i.id ORDER BY i.name ASC`,
     ).all() as Record<string, unknown>[];
+    // Distinct location ids per item (stock > 0 only), so the report summary
+    // can count distinct locations across SKUs without double-counting a
+    // location shared by two SKUs.
+    const locRows = this.db.prepare(
+      `SELECT item_id AS itemId, location_id AS locationId FROM inv_stock WHERE quantity > 0`,
+    ).all() as Record<string, unknown>[];
+    const idsByItem = new Map<number, number[]>();
+    for (const lr of locRows) {
+      const itemId = lr.itemId as number;
+      const arr = idsByItem.get(itemId) ?? [];
+      arr.push(lr.locationId as number);
+      idsByItem.set(itemId, arr);
+    }
     const palletCount = (this.db.prepare(`SELECT COUNT(*) AS n FROM inv_pallets`).get() as { n: number }).n;
     const boxCount = (this.db.prepare(`SELECT COUNT(*) AS n FROM inv_boxes`).get() as { n: number }).n;
     return {
       rows: rows.map((r) => ({
         sku: String(r.sku), name: String(r.name),
         totalQty: r.totalQty as number, locationsUsed: r.locationsUsed as number,
+        locationIds: idsByItem.get(r.itemId as number) ?? [],
       })),
       palletCount, boxCount,
     };

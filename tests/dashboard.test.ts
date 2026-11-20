@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Store } from '../src/main/db';
+import { summarizeInventory } from '../src/shared/reports';
 import { blankBol } from '../src/shared/types';
 
 function today(offsetDays = 0): string {
@@ -91,5 +92,24 @@ describe('report queries (Phase 8)', () => {
     expect(row?.locationsUsed).toBe(1);
     expect(inv.palletCount).toBe(0);
     expect(inv.boxCount).toBe(0);
+  });
+
+  it('two SKUs sharing one location: report summary counts that location once', () => {
+    const store = new Store(':memory:');
+    const a = store.createInvItem({ sku: 'SHR-A', name: 'Shared A', description: '', unit: '', weight: '', customer: '', project: '' });
+    const b = store.createInvItem({ sku: 'SHR-B', name: 'Shared B', description: '', unit: '', weight: '', customer: '', project: '' });
+    const loc = store.listLocations()[0];
+    store.recordMovement({ type: 'entry', itemId: a.id!, quantity: 2, toLocationId: loc.id! });
+    store.recordMovement({ type: 'entry', itemId: b.id!, quantity: 3, toLocationId: loc.id! });
+
+    const inv = store.getReportInventory();
+    const rowA = inv.rows.find((r) => r.sku === 'SHR-A');
+    const rowB = inv.rows.find((r) => r.sku === 'SHR-B');
+    expect(rowA?.locationIds).toEqual([loc.id]);
+    expect(rowB?.locationIds).toEqual([loc.id]);
+    // Per-SKU counts are 1 and 1; the summary must say 1 used location,
+    // matching the Dashboard COUNT(DISTINCT location_id) — not 2.
+    expect(summarizeInventory(inv.rows, inv.palletCount, inv.boxCount).locationsUsed).toBe(1);
+    expect(store.getDashboardStats().locationsOccupied).toBe(1);
   });
 });

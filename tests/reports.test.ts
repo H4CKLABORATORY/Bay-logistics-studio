@@ -123,6 +123,19 @@ describe('summarizeInventory', () => {
     expect(out.boxCount).toBe(5);
     expect(out.rows[0].sku).toBe('A-1'); // sorted by qty desc
   });
+  it('counts a location shared by two SKUs once, not twice', () => {
+    const out = summarizeInventory([
+      { sku: 'A-1', name: 'Widget', totalQty: 10, locationsUsed: 2, locationIds: [1, 2] },
+      { sku: 'B-2', name: 'Gadget', totalQty: 4, locationsUsed: 2, locationIds: [2, 3] },
+    ], 0, 0);
+    expect(out.locationsUsed).toBe(3); // union {1,2,3}; the old sum gave 4
+  });
+  it('rows with empty locationIds contribute no locations', () => {
+    const out = summarizeInventory([
+      { sku: 'A-1', name: 'Widget', totalQty: 0, locationsUsed: 0, locationIds: [] },
+    ], 0, 0);
+    expect(out.locationsUsed).toBe(0);
+  });
 });
 
 describe('CSV helpers', () => {

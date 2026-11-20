@@ -51,6 +51,12 @@ export interface ReportInventoryRow {
   name: string;
   totalQty: number;
   locationsUsed: number;
+  // Distinct ids of the locations holding this SKU with stock > 0, as
+  // supplied by Store.getReportInventory. Optional so hand-built rows stay
+  // valid; summarizeInventory uses them to count DISTINCT locations across
+  // SKUs instead of summing per-SKU counts (which double-counts a location
+  // that holds two SKUs).
+  locationIds?: number[];
 }
 
 export interface InventorySummary {
@@ -149,7 +155,18 @@ export function summarizeMovements(rows: ReportMovementRow[]): MovementSummaryEn
 
 export function summarizeInventory(rows: ReportInventoryRow[], palletCount: number, boxCount: number): InventorySummary {
   const totalUnits = rows.reduce((s, r) => s + r.totalQty, 0);
-  const locationsUsed = rows.reduce((s, r) => s + r.locationsUsed, 0);
+  // Distinct locations across ALL SKUs: a location holding two SKUs is ONE
+  // used location (the Dashboard already counts it once — Store
+  // locationsOccupied is COUNT(DISTINCT location_id)). Rows carrying
+  // locationIds give the exact union; rows without ids fall back to their
+  // per-SKU count (an upper bound for those rows only, declared).
+  const distinct = new Set<number>();
+  let fallback = 0;
+  for (const r of rows) {
+    if (Array.isArray(r.locationIds)) for (const id of r.locationIds) distinct.add(id);
+    else fallback += r.locationsUsed;
+  }
+  const locationsUsed = distinct.size + fallback;
   return {
     rows: [...rows].sort((a, b) => b.totalQty - a.totalQty || (a.sku < b.sku ? -1 : 1)),
     totalUnits,
