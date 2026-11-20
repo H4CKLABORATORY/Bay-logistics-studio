@@ -113,3 +113,44 @@ describe('report queries (Phase 8)', () => {
     expect(store.getDashboardStats().locationsOccupied).toBe(1);
   });
 });
+
+describe('listBols search (BOL / RR / customer / project)', () => {
+  it('finds a BOL by its number, by a line-item RR, by linked customer and by linked project', () => {
+    const store = new Store(':memory:');
+    const customer = store.createCatalog('customers', { name: 'Zebra Logistics LLC', contact: '', phone: '', email: '', address: '' });
+    const project = store.createCatalog('projects', { name: 'Harbor Crane Refit', customer_id: customer.id!, description: '' });
+    store.createBol({
+      ...blankBol('delivery'), bolNumber: 'BOL-00901', date: '2026-11-19',
+      shipFrom: 'Warehouse A', deliveryAddress: '9 Dock St', requestBy: 'Sam',
+      customerId: customer.id!, projectId: project.id!,
+      items: [{ quantity: 1, modelDescription: 'Hook block', rrNumber: 'RR-77881', weight: '10' }],
+    });
+    store.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00902', date: '2026-11-19',
+      shipFrom: 'Warehouse B', deliveryAddress: '3 Yard Ave', requestBy: 'Pat',
+      items: [{ quantity: 2, modelDescription: 'Chain', rrNumber: 'RR-11111', weight: '' }],
+    });
+
+    const nums = (q: string) => store.listBols(q).map((b) => b.bolNumber);
+    expect(nums('BOL-00901')).toEqual(['BOL-00901']); // by BOL number (already worked)
+    expect(nums('RR-77881')).toEqual(['BOL-00901']); // by RR # on a line item
+    expect(nums('Zebra')).toEqual(['BOL-00901']); // by linked customer name
+    expect(nums('Harbor Crane')).toEqual(['BOL-00901']); // by linked project name
+    expect(nums('RR-11111')).toEqual(['BOL-00902']); // the other BOL by its own RR
+    expect(nums('no-such-thing')).toEqual([]); // no false positives
+    expect(store.listBols().map((b) => b.bolNumber).sort()).toEqual(['BOL-00901', 'BOL-00902']); // unfiltered unchanged
+  });
+
+  it('does not duplicate a BOL when several of its items match the RR search', () => {
+    const store = new Store(':memory:');
+    store.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00903', date: '2026-11-19',
+      shipFrom: 'Warehouse A', deliveryAddress: '9 Dock St', requestBy: 'Sam',
+      items: [
+        { quantity: 1, modelDescription: 'A', rrNumber: 'RR-500', weight: '' },
+        { quantity: 1, modelDescription: 'B', rrNumber: 'RR-501', weight: '' },
+      ],
+    });
+    expect(store.listBols('RR-50').map((b) => b.bolNumber)).toEqual(['BOL-00903']);
+  });
+});

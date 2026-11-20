@@ -304,11 +304,22 @@ export class Store {
   // ---- BOL ----
   listBols(search = ''): BolDocument[] {
     const q = `%${search}%`;
+    // The list search promises BOL / RR / customer / project (BolList
+    // placeholder, README). Header fields match directly; the other three
+    // live outside bol_documents — RR # on line items (bol_items, indexed
+    // by idx_bol_items_rr; same join idea as searchInventory), customer and
+    // project names in their catalog tables behind customer_id/project_id.
+    // EXISTS (not JOIN) keeps one row per BOL even when several items
+    // match, and avoids column collisions with SELECT *.
     const rows = (search
       ? this.db.prepare(
           `SELECT * FROM bol_documents WHERE bol_number LIKE ? OR job_number LIKE ? OR ship_from LIKE ?
-           OR delivery_address LIKE ? OR request_by LIKE ? ORDER BY updated_at DESC, id DESC`,
-        ).all(q, q, q, q, q)
+           OR delivery_address LIKE ? OR request_by LIKE ?
+           OR EXISTS (SELECT 1 FROM bol_items bi WHERE bi.bol_id = bol_documents.id AND bi.rr_number LIKE ?)
+           OR EXISTS (SELECT 1 FROM customers c WHERE c.id = bol_documents.customer_id AND c.name LIKE ?)
+           OR EXISTS (SELECT 1 FROM projects p WHERE p.id = bol_documents.project_id AND p.name LIKE ?)
+           ORDER BY updated_at DESC, id DESC`,
+        ).all(q, q, q, q, q, q, q, q)
       : this.db.prepare(`SELECT * FROM bol_documents ORDER BY updated_at DESC, id DESC`).all()) as Record<string, unknown>[];
     return rows.map((r) => this.rowToBol(r));
   }
