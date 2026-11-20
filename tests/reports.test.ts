@@ -154,6 +154,13 @@ describe('isValidDateRange / defaultRange', () => {
     expect(isValidDateRange('2026-10-1', '2026-10-31')).toBe(false);
     expect(isValidDateRange('', '2026-10-31')).toBe(false);
   });
+  it('rejects impossible calendar dates on either end of the range', () => {
+    expect(isValidDateRange('2026-02-30', '2026-03-01')).toBe(false);
+    expect(isValidDateRange('2026-02-01', '2026-02-30')).toBe(false);
+    expect(isValidDateRange('2026-13-01', '2026-13-31')).toBe(false);
+    expect(isValidDateRange('2023-02-29', '2023-03-01')).toBe(false);
+    expect(isValidDateRange('2024-02-29', '2024-03-01')).toBe(true);
+  });
   it('defaultRange(30) ends today and spans 30 days', () => {
     const r = defaultRange(30);
     const today = new Date().toISOString().slice(0, 10);

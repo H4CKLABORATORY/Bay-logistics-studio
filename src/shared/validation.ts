@@ -1,5 +1,6 @@
 // Field validation for BOL documents. Pure functions — covered by Vitest.
 import type { BolDocument } from './types';
+import { isValidCalendarDate } from './dates';
 import { validateInvItem, validateLocationCode, validateMovementInput, validateWarehouseDims } from './inventory';
 
 export { validateInvItem, validateLocationCode, validateMovementInput, validateWarehouseDims };
@@ -10,9 +11,10 @@ export function validateBol(doc: Partial<BolDocument>): string[] {
   if (!doc.bolNumber || !doc.bolNumber.trim()) errors.push('BOL NUMBER is required.');
   if (!doc.date || !/^\d{4}-\d{2}-\d{2}$/.test(doc.date)) {
     errors.push('DATE is required (YYYY-MM-DD).');
-  } else {
-    const d = new Date(`${doc.date}T00:00:00Z`);
-    if (Number.isNaN(d.getTime())) errors.push('DATE is not a valid calendar date.');
+  } else if (!isValidCalendarDate(doc.date)) {
+    // Round-trip check, not a NaN check: JS Date rolls 2026-02-30 over to
+    // Mar 2 instead of failing, so impossible dates used to pass here.
+    errors.push('DATE is not a valid calendar date.');
   }
   if (!doc.shipFrom || !doc.shipFrom.trim()) errors.push('SHIP FROM is required.');
   if (!doc.deliveryAddress || !doc.deliveryAddress.trim()) {

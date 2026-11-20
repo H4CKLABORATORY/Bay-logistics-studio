@@ -2,6 +2,7 @@
 // imports, so these functions are unit-testable and usable from both the
 // main process (export) and the renderer (on-screen tables).
 // Every number here comes from DB rows supplied by Store — no demo data.
+import { isValidCalendarDate } from './dates';
 
 export interface ReportBolRow {
   id: number;
@@ -192,10 +193,11 @@ export function rowsToCsv(headers: string[], rows: Array<Array<string | number>>
 
 // ---- Date range ----
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 export function isValidDateRange(from: string, to: string): boolean {
-  if (!DATE_RE.test(from) || !DATE_RE.test(to)) return false;
+  // Both ends must be REAL calendar dates, not just date-shaped strings:
+  // '2026-02-30' and '2026-13-01' used to pass the old format-only check
+  // and silently produced empty reports.
+  if (!isValidCalendarDate(from) || !isValidCalendarDate(to)) return false;
   return from <= to;
 }
 

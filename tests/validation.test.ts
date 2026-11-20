@@ -24,6 +24,14 @@ describe('validateBol', () => {
   it('rejects a bad date', () => {
     expect(validateBol({ ...validBol(), date: 'not-a-date' }).length).toBeGreaterThan(0);
   });
+  it('rejects impossible calendar dates that JS Date would roll over', () => {
+    expect(validateBol({ ...validBol(), date: '2026-02-30' }).length).toBeGreaterThan(0);
+    expect(validateBol({ ...validBol(), date: '2026-04-31' }).length).toBeGreaterThan(0);
+    expect(validateBol({ ...validBol(), date: '2023-02-29' }).length).toBeGreaterThan(0);
+  });
+  it('accepts a real leap day', () => {
+    expect(validateBol({ ...validBol(), date: '2024-02-29' })).toEqual([]);
+  });
   it('requires at least one item with quantity > 0 and a description', () => {
     expect(validateBol({ ...validBol(), items: [] }).length).toBeGreaterThan(0);
     expect(validateBol({ ...validBol(), items: [{ quantity: 0, modelDescription: '', rrNumber: '', weight: '' }] }).length).toBeGreaterThan(0);
