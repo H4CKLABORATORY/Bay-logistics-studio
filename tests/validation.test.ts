@@ -37,6 +37,18 @@ describe('validateBol', () => {
     expect(validateBol({ ...validBol(), items: [] }).length).toBeGreaterThan(0);
     expect(validateBol({ ...validBol(), items: [{ quantity: 0, modelDescription: '', rrNumber: '', weight: '' }] }).length).toBeGreaterThan(0);
   });
+  it('rejects fractional quantities — BOL items are whole units', () => {
+    const item = (quantity: number) => ({ quantity, modelDescription: 'X', rrNumber: '', weight: '' });
+    expect(validateBol({ ...validBol(), items: [item(2.5)] }).some((e) => /Line 1: QUANTITY/.test(e))).toBe(true);
+    expect(validateBol({ ...validBol(), items: [item(0.5)] }).some((e) => /QUANTITY/.test(e))).toBe(true);
+    expect(validateBol({ ...validBol(), items: [item(1), item(3.25)] }).some((e) => /Line 2: QUANTITY/.test(e))).toBe(true);
+  });
+  it('accepts whole-number quantities and still rejects zero and negatives', () => {
+    const item = (quantity: number) => ({ quantity, modelDescription: 'X', rrNumber: '', weight: '' });
+    expect(validateBol({ ...validBol(), items: [item(1), item(250)] })).toEqual([]);
+    expect(validateBol({ ...validBol(), items: [item(0)] }).length).toBeGreaterThan(0);
+    expect(validateBol({ ...validBol(), items: [item(-2)] }).length).toBeGreaterThan(0);
+  });
   it('rejects a malformed weight', () => {
     expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: 'heavy' }] }).length).toBeGreaterThan(0);
     expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: '150 lbs' }] })).toEqual([]);

@@ -27,8 +27,13 @@ export function validateBol(doc: Partial<BolDocument>): string[] {
   } else {
     doc.items.forEach((it, i) => {
       const n = i + 1;
-      if (!Number.isFinite(it.quantity) || it.quantity <= 0) {
-        errors.push(`Line ${n}: QUANTITY must be greater than 0.`);
+      if (!Number.isInteger(it.quantity) || it.quantity <= 0) {
+        // Whole units only, the same rule validateMovementInput applies to
+        // inventory movements: the DB column is INTEGER, the form and both
+        // parsers (CSV / email) produce integers, and a fractional 2.5 used
+        // to pass here, be stored in the INTEGER column and print / total
+        // as a fraction of a unit that does not exist.
+        errors.push(`Line ${n}: QUANTITY must be a whole number greater than 0.`);
       }
       if (!it.modelDescription || !it.modelDescription.trim()) {
         errors.push(`Line ${n}: MODEL/DESCRIPTION is required.`);
