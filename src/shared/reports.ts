@@ -77,10 +77,20 @@ export interface ReportInventoryResult {
 
 /** Parse a weight string ("12", "12.5 lb", "") to a number; non-numeric -> 0.
  *  This is the RAW numeric value in whatever unit was entered - use
- *  weightToLb when summing weights that may mix units. */
+ *  weightToLb when summing weights that may mix units. A US comma
+ *  thousands separator is part of the number ("1,200 lb" is 1200, not 1:
+ *  the old first-number match stopped at the comma). A comma NOT followed
+ *  by exactly three digits ("12,5") is not a thousands separator and
+ *  keeps the legacy first-number behaviour. */
 export function parseWeight(raw: string | null | undefined): number {
   if (!raw) return 0;
-  const m = String(raw).match(/-?\d+(\.\d+)?/);
+  const s = String(raw);
+  const thousands = s.match(/-?\d{1,3}(?:,\d{3})+(?:\.\d+)?/);
+  if (thousands) {
+    const n = parseFloat(thousands[0].replace(/,/g, ''));
+    return Number.isFinite(n) ? n : 0;
+  }
+  const m = s.match(/-?\d+(\.\d+)?/);
   if (!m) return 0;
   const n = parseFloat(m[0]);
   return Number.isFinite(n) ? n : 0;

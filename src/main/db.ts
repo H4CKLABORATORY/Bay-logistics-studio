@@ -870,7 +870,7 @@ export class Store {
     const rows = this.db.prepare(
       `SELECT b.id AS id, b.date AS date, COALESCE(c.name, '') AS customerName,
               COUNT(bi.id) AS itemCount, COALESCE(SUM(bi.quantity), 0) AS totalQty,
-              GROUP_CONCAT(bi.weight) AS weights
+              GROUP_CONCAT(bi.weight, char(31)) AS weights
        FROM bol_documents b
        LEFT JOIN bol_items bi ON bi.bol_id = b.id
        LEFT JOIN customers c ON c.id = b.customer_id
@@ -883,7 +883,11 @@ export class Store {
       customerName: String(r.customerName ?? ''),
       itemCount: r.itemCount as number,
       totalQty: r.totalQty as number,
-      weights: r.weights == null ? [] : String(r.weights).split(','),
+      // char(31) (unit separator) joins the weights above: a comma is DATA
+      // inside a weight ("1,200 lb"), so the old comma join/split cut it
+      // into two weights ('1' and '200 lb') and reports totalled 201
+      // instead of 1200.
+      weights: r.weights == null ? [] : String(r.weights).split('\u001f'),
     }));
   }
 

@@ -41,6 +41,14 @@ describe('parseWeight', () => {
     expect(parseWeight('n/a')).toBe(0);
     expect(parseWeight(undefined)).toBe(0);
   });
+  it('reads US comma thousands separators as one number', () => {
+    expect(parseWeight('1,200 lb')).toBe(1200);
+    expect(parseWeight('1,200,300 lb')).toBe(1200300);
+    expect(parseWeight('1,200.5 lb')).toBe(1200.5);
+    // A comma NOT followed by exactly three digits is not a thousands
+    // separator: legacy behaviour is kept ('12,5' still reads as 12).
+    expect(parseWeight('12,5 lb')).toBe(12);
+  });
 });
 
 describe('weekStart', () => {
@@ -71,6 +79,10 @@ describe('weightToLb', () => {
     expect(weightToLb('')).toBe(0);
     expect(weightToLb('n/a')).toBe(0);
     expect(weightToLb(undefined)).toBe(0);
+  });
+  it('converts kg weights written with comma thousands separators', () => {
+    expect(weightToLb('2,500 kg')).toBeCloseTo(2500 * LB_PER_KG, 10);
+    expect(weightToLb('1,200 lb')).toBe(1200);
   });
 });
 

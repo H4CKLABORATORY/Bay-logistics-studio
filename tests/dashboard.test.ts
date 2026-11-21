@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Store } from '../src/main/db';
-import { summarizeInventory } from '../src/shared/reports';
+import { groupBolsByPeriod, summarizeInventory } from '../src/shared/reports';
 import { blankBol } from '../src/shared/types';
 
 function today(offsetDays = 0): string {
@@ -111,6 +111,22 @@ describe('report queries (Phase 8)', () => {
     // matching the Dashboard COUNT(DISTINCT location_id) — not 2.
     expect(summarizeInventory(inv.rows, inv.palletCount, inv.boxCount).locationsUsed).toBe(1);
     expect(store.getDashboardStats().locationsOccupied).toBe(1);
+  });
+
+  it('getReportBols keeps a comma-thousands weight as ONE weight and totals it whole', () => {
+    const store = new Store(':memory:');
+    store.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00207', date: today(0), shipFrom: 'WH',
+      deliveryAddress: '3 Main St', requestBy: 'Jane',
+      items: [
+        { quantity: 1, modelDescription: 'A', rrNumber: '1', weight: '1,200 lb' },
+        { quantity: 1, modelDescription: 'B', rrNumber: '2', weight: '300 lb' },
+      ],
+    });
+    const bols = store.getReportBols(today(-30), today(0));
+    expect(bols).toHaveLength(1);
+    expect(bols[0].weights).toEqual(['1,200 lb', '300 lb']);
+    expect(groupBolsByPeriod(bols, 'day')[0].totalWeight).toBe(1500);
   });
 });
 
