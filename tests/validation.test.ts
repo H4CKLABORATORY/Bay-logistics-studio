@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateBol, validateCatalogRecord } from '../src/shared/validation';
+import { validateInvItem } from '../src/shared/inventory';
 import { blankBol } from '../src/shared/types';
 
 function validBol() {
@@ -40,9 +41,30 @@ describe('validateBol', () => {
     expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: 'heavy' }] }).length).toBeGreaterThan(0);
     expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: '150 lbs' }] })).toEqual([]);
   });
+  it('accepts US thousands-comma weights, the form the reports total', () => {
+    // parseWeight('1,200 lb') = 1200 in reports, but entry validation used
+    // to reject the string outright, so it could only arrive via legacy /
+    // imported rows, never typed.
+    expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: '1,200 lb' }] })).toEqual([]);
+    expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: '2,500 kg' }] })).toEqual([]);
+    expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: '1,200,300' }] })).toEqual([]);
+    expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: '1,200.5 lbs' }] })).toEqual([]);
+  });
+  it('still rejects comma weights that are not thousands form', () => {
+    expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: '12,5 lb' }] }).length).toBeGreaterThan(0);
+    expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: '1,20 lb' }] }).length).toBeGreaterThan(0);
+  });
   it('requires receiver date when a receiver name is given on a delivery BOL', () => {
     const doc = { ...validBol(), template: 'delivery' as const, receiverName: 'John', receiverDate: '' };
     expect(validateBol(doc).length).toBeGreaterThan(0);
+  });
+});
+
+describe('validateInvItem weight', () => {
+  it('accepts thousands-comma weights and rejects non-thousands commas', () => {
+    expect(validateInvItem({ sku: 'SKU-1', name: 'Hook', weight: '1,200 lb' })).toEqual([]);
+    expect(validateInvItem({ sku: 'SKU-1', name: 'Hook', weight: '12,5 lb' }).length).toBeGreaterThan(0);
+    expect(validateInvItem({ sku: 'SKU-1', name: 'Hook', weight: 'heavy' }).length).toBeGreaterThan(0);
   });
 });
 

@@ -96,6 +96,20 @@ export function parseWeight(raw: string | null | undefined): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** A typed weight is valid when it is the number parseWeight reads —
+ *  a bare number or US thousands form ("1,200", "1,200,300", optional
+ *  decimals), optionally followed by lb/lbs/kg. Entry validation used to
+ *  carry its own comma-free regex, so the exact weight the reports total
+ *  correctly ("1,200 lb" = 1200) could not be typed into a BOL or an
+ *  inventory item at all. A comma NOT followed by exactly three digits
+ *  ("12,5", "1,20") is not a thousands separator and stays invalid, the
+ *  same line parseWeight draws. */
+export const WEIGHT_RE = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(lbs?|kg)?$/i;
+
+export function isValidWeight(raw: unknown): boolean {
+  return typeof raw === 'string' && WEIGHT_RE.test(raw.trim());
+}
+
 /** Pounds per kilogram (exact international avoirdupois definition). */
 export const LB_PER_KG = 2.2046226218;
 

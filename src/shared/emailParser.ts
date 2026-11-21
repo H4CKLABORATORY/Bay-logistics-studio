@@ -44,7 +44,7 @@ export function parseItemLine(line: string): BolItem | null {
     }
   }
   const m = trimmed.match(
-    /^(\d+)\s*(?:x|\*|pcs?)?\s+(.+?)(?:\s+RR\s*#?\s*([A-Za-z0-9\-]+))?(?:\s+(\d+(?:\.\d+)?\s*(?:lbs?|kg)?))?\s*$/i,
+    /^(\d+)\s*(?:x|\*|pcs?)?\s+(.+?)(?:\s+RR\s*#?\s*([A-Za-z0-9\-]+))?(?:\s+((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:lbs?|kg)?))?\s*$/i,
   );
   if (m) {
     return {

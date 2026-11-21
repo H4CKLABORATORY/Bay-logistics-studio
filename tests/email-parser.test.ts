@@ -58,6 +58,13 @@ describe('parseItemLine', () => {
       quantity: 2, modelDescription: 'CRANE HOOK 5T', rrNumber: '9912', weight: '150 lbs',
     });
   });
+  it('keeps a thousands-comma weight whole instead of losing RR and weight', () => {
+    // The old weight capture stopped at the comma, the end anchor failed,
+    // and the whole tail (RR # and weight) was swallowed by the description.
+    expect(parseItemLine('2 x CRANE HOOK 5T RR# 9912 1,200 lbs')).toMatchObject({
+      quantity: 2, modelDescription: 'CRANE HOOK 5T', rrNumber: '9912', weight: '1,200 lbs',
+    });
+  });
   it('returns null for non-item lines', () => {
     expect(parseItemLine('Thanks, Jane')).toBeNull();
     expect(parseItemLine('')).toBeNull();

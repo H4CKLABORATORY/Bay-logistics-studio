@@ -2,6 +2,7 @@
 import type { BolDocument } from './types';
 import { isValidCalendarDate } from './dates';
 import { validateInvItem, validateLocationCode, validateMovementInput, validateWarehouseDims } from './inventory';
+import { isValidWeight } from './reports';
 
 export { validateInvItem, validateLocationCode, validateMovementInput, validateWarehouseDims };
 export type { InvItemInput, MovementInput, WarehouseDimsInput } from './inventory';
@@ -32,7 +33,7 @@ export function validateBol(doc: Partial<BolDocument>): string[] {
       if (!it.modelDescription || !it.modelDescription.trim()) {
         errors.push(`Line ${n}: MODEL/DESCRIPTION is required.`);
       }
-      if (it.weight && !/^\d+(\.\d+)?\s*(lbs?|kg)?$/i.test(it.weight.trim())) {
+      if (it.weight && !isValidWeight(it.weight)) {
         errors.push(`Line ${n}: WEIGHT must be a number, optionally followed by lb/lbs/kg.`);
       }
     });

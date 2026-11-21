@@ -1,3 +1,5 @@
+import { isValidWeight } from './reports';
+
 // Inventory — pure helpers shared by main, renderer and tests.
 // No Electron/Node imports here. Location codes are ZONE-AISLE-SHELF-POSITION,
 // e.g. "A-01-02-03": zone A, aisle 01, shelf 02, position 03.
@@ -56,7 +58,7 @@ export interface InvItemInput {
 export function validateInvItem(it: Partial<InvItemInput>): string[] {
   const errors: string[] = [...validateSku(it.sku)];
   if (!it.name || !String(it.name).trim()) errors.push('Item name is required.');
-  if (it.weight && !/^\d+(\.\d+)?\s*(lbs?|kg)?$/i.test(String(it.weight).trim())) {
+  if (it.weight && !isValidWeight(String(it.weight))) {
     errors.push('Weight must be a number, optionally followed by lb/lbs/kg.');
   }
   return errors;
