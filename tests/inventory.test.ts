@@ -86,6 +86,17 @@ describe('inventory store', () => {
     expect(validateMovementInput({ type: 'entry', itemId: 1, quantity: 2, toLocationId: 3 })).toEqual([]);
   });
 
+  it('rejects negative or fractional location ids, not just missing ones', () => {
+    // itemId and bolId were already held to positive integers in the same
+    // validator; the location ids were only checked for presence, so -3
+    // and 2.5 passed the pure gate.
+    expect(validateMovementInput({ type: 'entry', itemId: 1, quantity: 1, toLocationId: -3 }).some((e) => /Destination location id/.test(e))).toBe(true);
+    expect(validateMovementInput({ type: 'entry', itemId: 1, quantity: 1, toLocationId: 2.5 }).some((e) => /Destination location id/.test(e))).toBe(true);
+    expect(validateMovementInput({ type: 'exit', itemId: 1, quantity: 1, fromLocationId: -1 }).some((e) => /Source location id/.test(e))).toBe(true);
+    expect(validateMovementInput({ type: 'move', itemId: 1, quantity: 1, fromLocationId: 1.5, toLocationId: 2 }).some((e) => /Source location id/.test(e))).toBe(true);
+    expect(validateMovementInput({ type: 'move', itemId: 1, quantity: 1, fromLocationId: 2, toLocationId: 3 })).toEqual([]);
+  });
+
   it('rejects a movement linked to a nonexistent BOL', () => {
     const item = makeItem(store);
     const a = store.listLocations()[0];

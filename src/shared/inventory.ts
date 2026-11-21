@@ -94,6 +94,16 @@ export function validateMovementInput(m: Partial<MovementInput>): string[] {
   if (m.bolId !== undefined && m.bolId !== null && (!Number.isInteger(m.bolId) || m.bolId <= 0)) {
     errors.push('BOL id must be a positive integer when given.');
   }
+  // Location ids get the same positive-integer rule as itemId and bolId
+  // above: until now they were only checked for PRESENCE, so a negative
+  // (-3) or fractional (2.5) id passed this gate and only failed later
+  // inside the Store as a misleading "location id not found".
+  if (m.fromLocationId !== undefined && m.fromLocationId !== null && (!Number.isInteger(m.fromLocationId) || m.fromLocationId <= 0)) {
+    errors.push('Source location id must be a positive integer when given.');
+  }
+  if (m.toLocationId !== undefined && m.toLocationId !== null && (!Number.isInteger(m.toLocationId) || m.toLocationId <= 0)) {
+    errors.push('Destination location id must be a positive integer when given.');
+  }
   return errors;
 }
 
