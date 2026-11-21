@@ -49,6 +49,16 @@ describe('weekStart', () => {
     expect(weekStart('2026-11-02')).toBe('2026-11-02'); // Monday stays
     expect(weekStart('2026-11-08')).toBe('2026-11-02'); // Sunday still that week
   });
+  it('returns impossible calendar dates unchanged instead of rolling them into another week', () => {
+    // The Date parser rolls each of these over to a real date in a
+    // different week (2026-02-30 -> Mar 2); they must keep their own key.
+    expect(weekStart('2026-02-30')).toBe('2026-02-30');
+    expect(weekStart('2026-13-01')).toBe('2026-13-01');
+    expect(weekStart('2023-02-29')).toBe('2023-02-29'); // non-leap year
+    expect(weekStart('2026-04-31')).toBe('2026-04-31');
+    expect(weekStart('2024-02-29')).toBe('2024-02-26'); // real leap date still maps
+    expect(weekStart('garbage')).toBe('garbage');
+  });
 });
 
 describe('weightToLb', () => {
@@ -79,6 +89,16 @@ describe('groupBolsByPeriod', () => {
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ period: '2026-11-02', bolCount: 3, totalItems: 4, totalQty: 9 });
     expect(out[0].totalWeight).toBeCloseTo(12.5 + 7 * LB_PER_KG, 10);
+  });
+  it('weekly grouping keeps an impossible date in its own bucket, not a real week', () => {
+    const rows: ReportBolRow[] = [
+      { id: 1, date: '2026-03-02', customerName: 'A', itemCount: 1, totalQty: 1, weights: [] },
+      { id: 2, date: '2026-02-30', customerName: 'A', itemCount: 1, totalQty: 1, weights: [] },
+    ];
+    const out = groupBolsByPeriod(rows, 'week');
+    expect(out).toHaveLength(2);
+    expect(out.find((e) => e.period === '2026-03-02')?.bolCount).toBe(1);
+    expect(out.find((e) => e.period === '2026-02-30')?.bolCount).toBe(1);
   });
   it('returns [] for no rows', () => {
     expect(groupBolsByPeriod([], 'day')).toEqual([]);

@@ -102,8 +102,15 @@ export function weightToLb(raw: string | null | undefined): number {
   return /kg/i.test(String(raw)) ? n * LB_PER_KG : n;
 }
 
-/** Monday (YYYY-MM-DD) of the week containing `dateStr` (YYYY-MM-DD). */
+/** Monday (YYYY-MM-DD) of the week containing `dateStr` (YYYY-MM-DD).
+ *  A string that is not a REAL calendar date is returned unchanged (the
+ *  same fallback the NaN branch below gave malformed strings): the Date
+ *  parser ROLLS impossible dates over — '2026-02-30' parses as Mar 2 —
+ *  so without this guard a legacy/imported BOL with an impossible date
+ *  was silently counted in a different, real week by both the weekly
+ *  report grouping and the dashboard's last-8-weeks series. */
 export function weekStart(dateStr: string): string {
+  if (!isValidCalendarDate(dateStr)) return dateStr;
   const d = new Date(`${dateStr}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return dateStr;
   const day = d.getUTCDay(); // 0 = Sunday
