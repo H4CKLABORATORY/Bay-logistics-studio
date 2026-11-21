@@ -54,6 +54,17 @@ describe('validateBol', () => {
     expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: '12,5 lb' }] }).length).toBeGreaterThan(0);
     expect(validateBol({ ...validBol(), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '', weight: '1,20 lb' }] }).length).toBeGreaterThan(0);
   });
+  it('rejects impossible or malformed receiver dates, not just missing ones', () => {
+    const base = { ...validBol(), template: 'delivery' as const, receiverName: 'John' };
+    expect(validateBol({ ...base, receiverDate: '2026-02-30' }).some((e) => /RECEIVER DATE/.test(e))).toBe(true);
+    expect(validateBol({ ...base, receiverDate: '2023-02-29' }).some((e) => /RECEIVER DATE/.test(e))).toBe(true);
+    expect(validateBol({ ...base, receiverDate: 'not-a-date' }).some((e) => /RECEIVER DATE/.test(e))).toBe(true);
+    expect(validateBol({ ...validBol(), template: 'delivery' as const, receiverDate: '2026-04-31' }).some((e) => /RECEIVER DATE/.test(e))).toBe(true);
+  });
+  it('accepts a real receiver date including a leap day', () => {
+    const doc = { ...validBol(), template: 'delivery' as const, receiverName: 'John', receiverDate: '2024-02-29' };
+    expect(validateBol(doc)).toEqual([]);
+  });
   it('requires receiver date when a receiver name is given on a delivery BOL', () => {
     const doc = { ...validBol(), template: 'delivery' as const, receiverName: 'John', receiverDate: '' };
     expect(validateBol(doc).length).toBeGreaterThan(0);

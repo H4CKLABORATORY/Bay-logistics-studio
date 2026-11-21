@@ -45,6 +45,14 @@ export function validateBol(doc: Partial<BolDocument>): string[] {
   if (doc.template === 'delivery' && doc.receiverName && !doc.receiverDate) {
     errors.push('Delivery: RECEIVER DATE is required when a receiver name is given.');
   }
+  if (doc.receiverDate && !isValidCalendarDate(doc.receiverDate)) {
+    // Same round-trip rule as the main DATE above: the receiver date is a
+    // date field (the form uses a date input), but via IPC / import a raw
+    // string reaches this validator, and '2026-02-30' or 'not-a-date' used
+    // to pass because only its PRESENCE was ever checked, never its
+    // validity — the impossible date was then stored and printed as-is.
+    errors.push('RECEIVER DATE is not a valid calendar date.');
+  }
   return errors;
 }
 
