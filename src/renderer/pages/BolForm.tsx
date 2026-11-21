@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { blankBol, type BolDocument, type BolItem, type BolTemplateKey } from '../../shared/types';
 import { validateBol } from '../../shared/validation';
-import { parseEmailToBol, parseItemLine } from '../../shared/emailParser';
+import { parseEmailToBol } from '../../shared/emailParser';
+import { parseCsvItems } from '../../shared/csvImport';
 import { getTemplate } from '../../shared/templates';
 
 const TEMPLATES: BolTemplateKey[] = ['warehouse', 'delivery', 'standard', 'return', 'transfer', 'pickup', 'custom'];
@@ -129,13 +130,9 @@ export default function BolForm({
         setNotice('JSON imported — review before saving.');
       } else {
         // CSV: quantity,model/description,rr #,weight (one item per line, header optional)
-        const lines = text.split(/\r?\n/).filter((l) => l.trim());
-        const items: BolItem[] = [];
-        for (const line of lines) {
-          if (/^quantity/i.test(line)) continue;
-          const it = parseItemLine(line.replace(/,/g, ' | '));
-          if (it && it.modelDescription) items.push(it);
-        }
+        // Real CSV tokenizing lives in shared/csvImport: quoted fields may
+        // contain commas — replacing commas here corrupted them.
+        const items = parseCsvItems(text);
         if (!items.length) throw new Error('No item lines found in the CSV.');
         setDoc((d) => ({ ...d, items }));
         setNotice(`Imported ${items.length} item(s) from CSV — review before saving.`);
