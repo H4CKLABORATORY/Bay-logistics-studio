@@ -46,6 +46,27 @@ describe('parseCsvItems', () => {
     const items = parseCsvItems('1,"Chain ""heavy duty""",RR-1,10');
     expect(items).toEqual([{ quantity: 1, modelDescription: 'Chain "heavy duty"', rrNumber: 'RR-1', weight: '10' }]);
   });
+  it('a quoted description with an embedded newline keeps RR and weight in their own columns', () => {
+    // Splitting the file by raw newlines first returned description
+    // 'Hook block,' with empty RR and weight for this exact input.
+    const items = parseCsvItems('2,"Hook block,\nlarge",RR-9,150 lb');
+    expect(items).toEqual([
+      { quantity: 2, modelDescription: 'Hook block,\nlarge', rrNumber: 'RR-9', weight: '150 lb' },
+    ]);
+  });
+  it('rows after a multiline quoted field still parse; CRLF inside quotes stays one field', () => {
+    const items = parseCsvItems('quantity,model/description,rr #,weight\r\n1,"Chain\r\nheavy",RR-1,10\r\n3,Shackle,RR-2,20');
+    expect(items).toEqual([
+      { quantity: 1, modelDescription: 'Chain\r\nheavy', rrNumber: 'RR-1', weight: '10' },
+      { quantity: 3, modelDescription: 'Shackle', rrNumber: 'RR-2', weight: '20' },
+    ]);
+  });
+  it('an escaped quote before the newline does not end the quoted field early', () => {
+    const items = parseCsvItems('1,"Chain ""HD""\nlink",RR-7,5');
+    expect(items).toEqual([
+      { quantity: 1, modelDescription: 'Chain "HD"\nlink', rrNumber: 'RR-7', weight: '5' },
+    ]);
+  });
   it('skips blank, garbage and non-positive-quantity lines; a 3-field row gets an empty weight', () => {
     const items = parseCsvItems('\nnot a row\n0,Zero qty,1,1\n-2,Negative,1,1\n2,,1,1\n4,Only three,RR-5\n');
     expect(items).toEqual([{ quantity: 4, modelDescription: 'Only three', rrNumber: 'RR-5', weight: '' }]);
