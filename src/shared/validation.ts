@@ -5,8 +5,10 @@ import { validateFiniteCoords, validateInvItem, validateLocationCapacity, valida
 import { isValidWeight } from './reports';
 import { BASE_TEMPLATES } from './templates';
 import { validateNumberingSettings } from './bolNumbering';
+import { validatePrintSettings } from './pdf';
 
 export { validateNumberingSettings };
+export { validatePrintSettings };
 
 export { validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateSku, validateWarehouseDims };
 export type { InvItemInput, MovementInput, WarehouseDimsInput } from './inventory';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { inflateSync } from 'node:zlib';
 import { PDFDocument } from 'pdf-lib';
-import { generateBolPdf } from '../src/shared/pdf';
+import { defaultPrintSettings, generateBolPdf, validatePrintSettings } from '../src/shared/pdf';
 import type { BolDocument } from '../src/shared/types';
 
 /** Extract the drawn text of a generated PDF by inflating its content
@@ -188,5 +188,49 @@ describe('generateBolPdf', () => {
     const size = loaded.getPage(0).getSize();
     expect(size.width).toBeCloseTo(841.89, 0);
     expect(size.height).toBeCloseTo(595.28, 0);
+  });
+});
+
+describe('validatePrintSettings', () => {
+  it('accepts the default block and an absent block', () => {
+    expect(validatePrintSettings(defaultPrintSettings())).toEqual([]);
+    expect(validatePrintSettings({ ...defaultPrintSettings(), paperSize: 'A4', orientation: 'landscape', copies: 99, marginsMm: { top: 0, right: 50, bottom: 0, left: 50 } })).toEqual([]);
+    expect(validatePrintSettings(undefined)).toEqual([]);
+    expect(validatePrintSettings(null)).toEqual([]);
+  });
+  it('rejects unknown paper sizes and orientations that crash or mislead the print path', () => {
+    for (const paperSize of ['Tabloid', 'letter', '', 42, undefined]) {
+      expect(validatePrintSettings({ ...defaultPrintSettings(), paperSize }).length).toBeGreaterThan(0);
+    }
+    for (const orientation of ['sideways', 'Portrait', '', 0, undefined]) {
+      expect(validatePrintSettings({ ...defaultPrintSettings(), orientation }).length).toBeGreaterThan(0);
+    }
+  });
+  it('rejects corrupt copies and silent values', () => {
+    for (const copies of [NaN, 2.5, 0, -1, 100, '2', undefined]) {
+      expect(validatePrintSettings({ ...defaultPrintSettings(), copies }).length).toBeGreaterThan(0);
+    }
+    for (const silent of ['yes', 1, 0, undefined]) {
+      expect(validatePrintSettings({ ...defaultPrintSettings(), silent }).length).toBeGreaterThan(0);
+    }
+  });
+  it('rejects corrupt margins, a partial block and a non-object block', () => {
+    const base = defaultPrintSettings();
+    for (const marginsMm of [
+      { top: NaN, right: 12, bottom: 12, left: 12 },
+      { top: -500, right: 12, bottom: 12, left: 12 },
+      { top: 51, right: 12, bottom: 12, left: 12 },
+      { top: 12, right: 12, bottom: 12 },
+      undefined,
+      'wide',
+    ]) {
+      expect(validatePrintSettings({ ...base, marginsMm }).length).toBeGreaterThan(0);
+    }
+    // A partial block replaces the whole print block after the Store's
+    // top-level merge, so it must never be stored.
+    expect(validatePrintSettings({ copies: 2 }).length).toBeGreaterThan(0);
+    expect(validatePrintSettings({ ...base, labelFormat: 'a3' }).length).toBeGreaterThan(0);
+    expect(validatePrintSettings({ ...base, defaultPrinter: 7 }).length).toBeGreaterThan(0);
+    expect(validatePrintSettings('Letter')).toEqual(['Print settings must be an object.']);
   });
 });

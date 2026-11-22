@@ -363,3 +363,57 @@ export function defaultPrintSettings(): PrintSettings {
     labelFormat: 'none',
   };
 }
+
+/** Settings gate for the print block (paper / orientation / copies /
+ *  margins). The settings:set IPC handler used to check only brandName
+ *  and the numbering block, so a corrupt print block was stored verbatim
+ *  and only surfaced in its consumers (measured): an unknown paperSize
+ *  makes generateBolPdf throw reading PAPER[size].w, NaN or -500 mm
+ *  margins are silently baked into the PDF layout and the Electron
+ *  print call, and a PARTIAL block is worse — getSettings merges
+ *  settings only at the top level, so a stored { copies: 2 } replaces
+ *  the whole print block and marginsMm is undefined when bol:print
+ *  reads .top. The renderer already constrains these fields (copies
+ *  1..99, margins 0..50 mm, the two paper sizes and orientations —
+ *  Settings.tsx), so the gate applies exactly those bounds. An absent
+ *  block is valid: getSettings falls back to the default print block. */
+export function validatePrintSettings(print: unknown): string[] {
+  if (print === undefined || print === null) return [];
+  if (typeof print !== 'object') return ['Print settings must be an object.'];
+  const p = print as {
+    paperSize?: unknown; orientation?: unknown; copies?: unknown;
+    silent?: unknown; marginsMm?: unknown; defaultPrinter?: unknown;
+    labelFormat?: unknown;
+  };
+  const errors: string[] = [];
+  if (p.paperSize !== 'Letter' && p.paperSize !== 'A4') {
+    errors.push('Paper size must be Letter or A4.');
+  }
+  if (p.orientation !== 'portrait' && p.orientation !== 'landscape') {
+    errors.push('Print orientation must be portrait or landscape.');
+  }
+  if (!Number.isInteger(p.copies) || (p.copies as number) < 1 || (p.copies as number) > 99) {
+    errors.push('Print copies must be a whole number between 1 and 99.');
+  }
+  if (typeof p.silent !== 'boolean') {
+    errors.push('Silent print must be on or off.');
+  }
+  const m = p.marginsMm as { top?: unknown; right?: unknown; bottom?: unknown; left?: unknown } | null;
+  if (!m || typeof m !== 'object') {
+    errors.push('Print margins must be an object with top, right, bottom and left.');
+  } else {
+    for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+      const v = m[side];
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 50) {
+        errors.push(`Print margin ${side} must be a number between 0 and 50 mm.`);
+      }
+    }
+  }
+  if (p.defaultPrinter !== undefined && typeof p.defaultPrinter !== 'string') {
+    errors.push('Default printer must be text.');
+  }
+  if (p.labelFormat !== undefined && p.labelFormat !== 'none' && p.labelFormat !== 'niimbot-rw403b-4x6-untested') {
+    errors.push('Label format is not a known option.');
+  }
+  return errors;
+}
