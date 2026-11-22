@@ -129,4 +129,22 @@ describe('validateCatalogRecord', () => {
     // The rule is projects-only: other catalogs carry no customer_id column.
     expect(validateCatalogRecord('customers', { name: 'Acme', customer_id: -3 })).toEqual([]);
   });
+  it('validates catalog weights: items default_weight and materials weight', () => {
+    // No weight recorded: absent and '' are valid (the columns default to '').
+    expect(validateCatalogRecord('items', { model: 'M1' })).toEqual([]);
+    expect(validateCatalogRecord('items', { model: 'M1', default_weight: '' })).toEqual([]);
+    expect(validateCatalogRecord('materials', { name: 'Mat', weight: '' })).toEqual([]);
+    // Valid weights, including the thousands-comma form the house rule accepts.
+    expect(validateCatalogRecord('items', { model: 'M1', default_weight: '12.5 lb' })).toEqual([]);
+    expect(validateCatalogRecord('items', { model: 'M1', default_weight: '1,200 lb' })).toEqual([]);
+    expect(validateCatalogRecord('materials', { name: 'Mat', weight: '3 kg' })).toEqual([]);
+    // Garbage names the field instead of being stored verbatim.
+    for (const bad of ['heavy!!', 'abc', '-5 lb', '12,5 lb']) {
+      expect(validateCatalogRecord('items', { model: 'M1', default_weight: bad }).some((e) => /default_weight/.test(e))).toBe(true);
+      expect(validateCatalogRecord('materials', { name: 'Mat', weight: bad }).some((e) => /weight/.test(e))).toBe(true);
+    }
+    // The rule is scoped to the two kinds that carry that column.
+    expect(validateCatalogRecord('customers', { name: 'Acme', weight: 'abc' })).toEqual([]);
+    expect(validateCatalogRecord('items', { model: 'M1', weight: 'abc' })).toEqual([]);
+  });
 });

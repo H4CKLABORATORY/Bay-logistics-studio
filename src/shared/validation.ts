@@ -114,5 +114,16 @@ export function validateCatalogRecord(kind: string, rec: Record<string, unknown>
       }
     }
   }
+  // The two catalog kinds that carry a weight — items (default_weight)
+  // and materials (weight) — never had it checked: 'heavy!!', 'abc' and
+  // '-5 lb' were stored verbatim as a catalog weight, while the same
+  // strings are rejected on a BOL line and on an inventory item. Empty /
+  // absent means no weight recorded (valid; the columns default to '');
+  // anything given must pass isValidWeight, the same rule validateBol
+  // and validateInvItem already apply.
+  const weightField = kind === 'items' ? 'default_weight' : kind === 'materials' ? 'weight' : null;
+  if (weightField && rec[weightField] && !isValidWeight(rec[weightField])) {
+    errors.push(`${kind}: ${weightField} must be a number, optionally followed by lb/lbs/kg.`);
+  }
   return errors;
 }
