@@ -190,4 +190,23 @@ describe('validateCatalogRecord', () => {
     // The rule is addresses-only: other catalogs carry no state column.
     expect(validateCatalogRecord('customers', { name: 'Acme', state: '123' })).toEqual([]);
   });
+  it('validates the catalog phone: absent/empty or a 10-digit US number', () => {
+    const PHONE_KINDS = ['companies', 'customers', 'requesters', 'carriers'];
+    for (const kind of PHONE_KINDS) {
+      // No phone recorded: absent and '' are valid (the column defaults to '').
+      expect(validateCatalogRecord(kind, { name: 'Acme' })).toEqual([]);
+      expect(validateCatalogRecord(kind, { name: 'Acme', phone: '' })).toEqual([]);
+      // Valid US forms, including the house's own '(202) 529-6100'.
+      for (const good of ['(202) 529-6100', '202-529-6100', '202.529.6100', '2025296100', '+1 202-529-6100', '202-529-6100 x123']) {
+        expect(validateCatalogRecord(kind, { name: 'Acme', phone: good })).toEqual([]);
+      }
+      // Garbage names the PHONE instead of being stored verbatim.
+      for (const bad of ['abc!!', 'call me', '123', '555-1234', '202-529-610', '202-529-61000', '202/529/6100 x']) {
+        expect(validateCatalogRecord(kind, { name: 'Acme', phone: bad }).some((e) => /PHONE/.test(e))).toBe(true);
+      }
+    }
+    // The rule is scoped to the four kinds that carry a phone column.
+    expect(validateCatalogRecord('addresses', { label: 'Yard', phone: 'abc!!' })).toEqual([]);
+    expect(validateCatalogRecord('projects', { name: 'P', phone: 'abc!!' })).toEqual([]);
+  });
 });

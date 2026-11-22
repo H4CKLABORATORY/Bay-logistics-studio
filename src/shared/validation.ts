@@ -103,6 +103,19 @@ export function validateState(state: unknown): string[] {
   return [];
 }
 
+/** US phone: 10 digits with an optional +1/1 country code, in any of the
+ *  common written forms ((202) 529-6100, 202-529-6100, 202.529.6100,
+ *  2025296100, +1 202-529-6100), optionally followed by an extension
+ *  (x123 / ext. 123). */
+export const PHONE_RE = /^\+?1?[\s.-]?(\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(\s*(x|ext\.?)\s*\d{1,6})?$/i;
+
+export function validatePhone(phone: unknown): string[] {
+  if (typeof phone !== 'string' || !PHONE_RE.test(phone.trim())) {
+    return ['PHONE must be a US phone number (e.g. (202) 529-6100 or 202-529-6100).'];
+  }
+  return [];
+}
+
 export function validateCatalogRecord(kind: string, rec: Record<string, unknown>): string[] {
   const errors: string[] = [];
   const name = rec.name ?? rec.model ?? rec.label;
@@ -174,6 +187,19 @@ export function validateCatalogRecord(kind: string, rec: Record<string, unknown>
   // in the USPS list, so it cannot drift from that list.
   if (kind === 'addresses' && rec.state !== undefined && rec.state !== null && String(rec.state).trim() !== '') {
     errors.push(...validateState(String(rec.state)).map((e) => `${kind}: ${e}`));
+  }
+  // Four catalog kinds carry a phone column (companies, customers,
+  // requesters, carriers) and it never had a rule either: 'abc!!',
+  // 'call me', '123' and '555-1234' were stored verbatim, while its
+  // paired formatted column (email, same tables) is checked before it
+  // is stored and the only phone the house itself writes uses the
+  // full 10-digit form ('(202) 529-6100', the default company phone).
+  // Absent / '' means no phone recorded (valid; the column defaults
+  // to ''); anything given must be a 10-digit US number, with an
+  // optional +1/1 country code and an optional extension.
+  const PHONE_KINDS = ['companies', 'customers', 'requesters', 'carriers'];
+  if (PHONE_KINDS.includes(kind) && rec.phone !== undefined && rec.phone !== null && String(rec.phone).trim() !== '') {
+    errors.push(...validatePhone(String(rec.phone)).map((e) => `${kind}: ${e}`));
   }
   return errors;
 }
