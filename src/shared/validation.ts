@@ -1,11 +1,11 @@
 // Field validation for BOL documents. Pure functions — covered by Vitest.
 import type { BolDocument } from './types';
 import { isValidCalendarDate } from './dates';
-import { validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateWarehouseDims } from './inventory';
+import { validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateSku, validateWarehouseDims } from './inventory';
 import { isValidWeight } from './reports';
 import { BASE_TEMPLATES } from './templates';
 
-export { validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateWarehouseDims };
+export { validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateSku, validateWarehouseDims };
 export type { InvItemInput, MovementInput, WarehouseDimsInput } from './inventory';
 
 export function validateBol(doc: Partial<BolDocument>): string[] {
@@ -124,6 +124,15 @@ export function validateCatalogRecord(kind: string, rec: Record<string, unknown>
   const weightField = kind === 'items' ? 'default_weight' : kind === 'materials' ? 'weight' : null;
   if (weightField && rec[weightField] && !isValidWeight(rec[weightField])) {
     errors.push(`${kind}: ${weightField} must be a number, optionally followed by lb/lbs/kg.`);
+  }
+  // Materials carry the catalog's only SKU column, and it never had a
+  // rule either: 'bad sku!', 'SKU/1', a 33-char string and '-ABC' were
+  // stored verbatim, while an inventory item's SKU must pass SKU_RE
+  // (validateSku / validateInvItem). Absent / '' means no SKU recorded
+  // (valid; the column defaults to ''); anything given must pass
+  // validateSku, the same rule the inventory items already follow.
+  if (kind === 'materials' && rec.sku !== undefined && rec.sku !== null && String(rec.sku).trim() !== '') {
+    errors.push(...validateSku(rec.sku).map((e) => `${kind}: ${e}`));
   }
   return errors;
 }

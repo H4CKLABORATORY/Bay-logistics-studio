@@ -147,4 +147,18 @@ describe('validateCatalogRecord', () => {
     expect(validateCatalogRecord('customers', { name: 'Acme', weight: 'abc' })).toEqual([]);
     expect(validateCatalogRecord('items', { model: 'M1', weight: 'abc' })).toEqual([]);
   });
+  it('validates the materials SKU: absent/empty or the house SKU rule', () => {
+    // No SKU recorded: absent and '' are valid (the column defaults to '').
+    expect(validateCatalogRecord('materials', { name: 'Mat' })).toEqual([]);
+    expect(validateCatalogRecord('materials', { name: 'Mat', sku: '' })).toEqual([]);
+    // Valid SKUs, the same forms validateSku accepts for inventory items.
+    expect(validateCatalogRecord('materials', { name: 'Mat', sku: 'HOOK-5T' })).toEqual([]);
+    expect(validateCatalogRecord('materials', { name: 'Mat', sku: 'A.B_C-1' })).toEqual([]);
+    // Garbage names the SKU instead of being stored verbatim.
+    for (const bad of ['bad sku!', 'SKU/1', 'A'.repeat(33), '-ABC']) {
+      expect(validateCatalogRecord('materials', { name: 'Mat', sku: bad }).some((e) => /SKU/.test(e))).toBe(true);
+    }
+    // The rule is materials-only: other catalogs carry no sku column.
+    expect(validateCatalogRecord('customers', { name: 'Acme', sku: 'bad sku!' })).toEqual([]);
+  });
 });
