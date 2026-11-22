@@ -4,6 +4,9 @@ import { isValidCalendarDate } from './dates';
 import { validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateSku, validateWarehouseDims } from './inventory';
 import { isValidWeight } from './reports';
 import { BASE_TEMPLATES } from './templates';
+import { validateNumberingSettings } from './bolNumbering';
+
+export { validateNumberingSettings };
 
 export { validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateSku, validateWarehouseDims };
 export type { InvItemInput, MovementInput, WarehouseDimsInput } from './inventory';

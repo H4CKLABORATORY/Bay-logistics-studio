@@ -28,3 +28,31 @@ export function parseBolNumber(bolNumber: string, prefix: string): number | null
   if (!/^\d+$/.test(rest)) return null;
   return parseInt(rest, 10);
 }
+
+/** Settings gate for the numbering block (prefix / nextNumber / padLength).
+ *  The settings:set IPC handler used to check only that brandName was a
+ *  string, so a corrupt numbering block was stored verbatim and only
+ *  surfaced inside allocateBolNumber / formatBolNumber: nextNumber NaN
+ *  made allocation THROW, 2.5 was silently floored and -7 silently reset
+ *  to 1, padLength 100 produced a 104-character BOL number and NaN
+ *  silently dropped all padding, and a non-string prefix was silently
+ *  coerced into the number. The renderer already constrains these fields
+ *  (next number min 1, zero padding min 1 / max 8 — Settings.tsx), so the
+ *  gate applies exactly those bounds. An absent block is valid: the
+ *  Store's getSettings falls back to the default numbering. */
+export function validateNumberingSettings(numbering: unknown): string[] {
+  if (numbering === undefined || numbering === null) return [];
+  if (typeof numbering !== 'object') return ['Numbering settings must be an object.'];
+  const n = numbering as { prefix?: unknown; nextNumber?: unknown; padLength?: unknown };
+  const errors: string[] = [];
+  if (typeof n.prefix !== 'string') {
+    errors.push('Numbering prefix must be text.');
+  }
+  if (!Number.isInteger(n.nextNumber) || (n.nextNumber as number) < 1) {
+    errors.push('Next BOL number must be a whole number of 1 or more.');
+  }
+  if (!Number.isInteger(n.padLength) || (n.padLength as number) < 1 || (n.padLength as number) > 8) {
+    errors.push('BOL number padding must be a whole number between 1 and 8.');
+  }
+  return errors;
+}
