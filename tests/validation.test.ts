@@ -86,6 +86,14 @@ describe('validateBol', () => {
     expect(validateBol({ ...validBol(), customerId: null, projectId: null })).toEqual([]);
     expect(validateBol({ ...validBol(), customerId: 7, projectId: 12 })).toEqual([]);
   });
+  it('rejects unknown or missing template keys, accepts every canonical one', () => {
+    expect(validateBol({ ...validBol(), template: 'bogus' as never }).some((e) => /TEMPLATE/.test(e))).toBe(true);
+    expect(validateBol({ ...validBol(), template: '' as never }).some((e) => /TEMPLATE/.test(e))).toBe(true);
+    expect(validateBol({ ...validBol(), template: undefined }).some((e) => /TEMPLATE/.test(e))).toBe(true);
+    for (const k of ['warehouse', 'delivery', 'standard', 'return', 'transfer', 'pickup', 'custom'] as const) {
+      expect(validateBol({ ...validBol(), template: k })).toEqual([]);
+    }
+  });
   it('requires receiver date when a receiver name is given on a delivery BOL', () => {
     const doc = { ...validBol(), template: 'delivery' as const, receiverName: 'John', receiverDate: '' };
     expect(validateBol(doc).length).toBeGreaterThan(0);

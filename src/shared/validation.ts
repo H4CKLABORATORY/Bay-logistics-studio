@@ -3,6 +3,7 @@ import type { BolDocument } from './types';
 import { isValidCalendarDate } from './dates';
 import { validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateWarehouseDims } from './inventory';
 import { isValidWeight } from './reports';
+import { BASE_TEMPLATES } from './templates';
 
 export { validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateWarehouseDims };
 export type { InvItemInput, MovementInput, WarehouseDimsInput } from './inventory';
@@ -10,6 +11,17 @@ export type { InvItemInput, MovementInput, WarehouseDimsInput } from './inventor
 export function validateBol(doc: Partial<BolDocument>): string[] {
   const errors: string[] = [];
   if (!doc.bolNumber || !doc.bolNumber.trim()) errors.push('BOL NUMBER is required.');
+  if (!doc.template || !BASE_TEMPLATES.some((t) => t.key === doc.template)) {
+    // The template key selects the document's field set, its PDF layout and
+    // which of the rules below apply (warehouse / delivery), but validateBol
+    // never checked it: an unknown or missing key was stored verbatim, the
+    // template-specific rules silently skipped, and getTemplate() silently
+    // fell back to the first base template (warehouse), so the BOL printed
+    // as a warehouse document no matter what the caller asked for. The valid
+    // keys are read from BASE_TEMPLATES itself, so this rule cannot drift
+    // from the canonical list.
+    errors.push(`TEMPLATE must be one of: ${BASE_TEMPLATES.map((t) => t.key).join(', ')}.`);
+  }
   if (!doc.date || !/^\d{4}-\d{2}-\d{2}$/.test(doc.date)) {
     errors.push('DATE is required (YYYY-MM-DD).');
   } else if (!isValidCalendarDate(doc.date)) {
