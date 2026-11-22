@@ -116,14 +116,38 @@ export function validatePhone(phone: unknown): string[] {
   return [];
 }
 
+/** Email address: local part, @, domain with a dot (the shape the catalog
+ *  email check has always required, now named and reusable like
+ *  ZIP_RE / STATE_RE / PHONE_RE). */
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function validateEmail(email: unknown): string[] {
+  if (typeof email !== 'string' || !EMAIL_RE.test(email.trim())) {
+    return ['EMAIL must look like an email address (e.g. name@example.com).'];
+  }
+  return [];
+}
+
 export function validateCatalogRecord(kind: string, rec: Record<string, unknown>): string[] {
   const errors: string[] = [];
   const name = rec.name ?? rec.model ?? rec.label;
   if (!name || String(name).trim() === '') {
     errors.push(`${kind}: a name/label is required.`);
   }
-  if (rec.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(rec.email))) {
-    errors.push(`${kind}: email looks invalid.`);
+  // Only four catalog kinds carry an email column (companies, customers,
+  // requesters, carriers — the same four that carry phone), but this check
+  // used to run for EVERY kind: a stray email field on an address, project,
+  // item or material was rejected even though the Store only binds the
+  // columns its kind actually has, so that email would never have been
+  // stored at all. Every sister rule in this validator (customer_id,
+  // weights, SKU, ZIP, state, phone) is scoped to the kinds that carry
+  // the column; email now is too, through the named validateEmail rule.
+  // Absent / null / '' / whitespace-only means no email recorded (valid;
+  // the column defaults to '') — a whitespace-only value used to fail
+  // while '' passed. Anything given must pass validateEmail.
+  const EMAIL_KINDS = ['companies', 'customers', 'requesters', 'carriers'];
+  if (EMAIL_KINDS.includes(kind) && rec.email !== undefined && rec.email !== null && String(rec.email).trim() !== '') {
+    errors.push(...validateEmail(String(rec.email)).map((e) => `${kind}: ${e}`));
   }
   if (kind === 'projects' && 'customer_id' in rec) {
     // A project's customer_id is an optional FK to customers(id), but

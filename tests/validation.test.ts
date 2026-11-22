@@ -209,4 +209,27 @@ describe('validateCatalogRecord', () => {
     expect(validateCatalogRecord('addresses', { label: 'Yard', phone: 'abc!!' })).toEqual([]);
     expect(validateCatalogRecord('projects', { name: 'P', phone: 'abc!!' })).toEqual([]);
   });
+  it('validates the catalog email: scoped to the kinds with an email column', () => {
+    const EMAIL_KINDS = ['companies', 'customers', 'requesters', 'carriers'];
+    for (const kind of EMAIL_KINDS) {
+      // No email recorded: absent, '' and whitespace-only are valid (the column defaults to '').
+      expect(validateCatalogRecord(kind, { name: 'Acme' })).toEqual([]);
+      expect(validateCatalogRecord(kind, { name: 'Acme', email: '' })).toEqual([]);
+      expect(validateCatalogRecord(kind, { name: 'Acme', email: '   ' })).toEqual([]);
+      // Valid addresses pass.
+      for (const good of ['a@b.com', 'ops@bay-logistics.example.com']) {
+        expect(validateCatalogRecord(kind, { name: 'Acme', email: good })).toEqual([]);
+      }
+      // Garbage names the EMAIL instead of being stored verbatim.
+      for (const bad of ['not-an-email', 'a@b', 'a b@c.com', '@x.com', 'a@.com']) {
+        expect(validateCatalogRecord(kind, { name: 'Acme', email: bad }).some((e) => /EMAIL/.test(e))).toBe(true);
+      }
+    }
+    // The rule is scoped to the four kinds that carry an email column: a stray
+    // email on a kind without that column is ignored, as the Store ignores it.
+    expect(validateCatalogRecord('addresses', { label: 'Yard', email: 'not-an-email' })).toEqual([]);
+    expect(validateCatalogRecord('projects', { name: 'P', email: 'not-an-email' })).toEqual([]);
+    expect(validateCatalogRecord('items', { model: 'M1', email: 'not-an-email' })).toEqual([]);
+    expect(validateCatalogRecord('materials', { name: 'Mat', email: 'not-an-email' })).toEqual([]);
+  });
 });
