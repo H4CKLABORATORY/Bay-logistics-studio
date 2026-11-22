@@ -161,4 +161,18 @@ describe('validateCatalogRecord', () => {
     // The rule is materials-only: other catalogs carry no sku column.
     expect(validateCatalogRecord('customers', { name: 'Acme', sku: 'bad sku!' })).toEqual([]);
   });
+  it('validates the addresses ZIP: absent/empty or 5 digits, optional -4', () => {
+    // No ZIP recorded: absent and '' are valid (the column defaults to '').
+    expect(validateCatalogRecord('addresses', { label: 'Yard' })).toEqual([]);
+    expect(validateCatalogRecord('addresses', { label: 'Yard', zip: '' })).toEqual([]);
+    // Valid US ZIP forms.
+    expect(validateCatalogRecord('addresses', { label: 'Yard', zip: '21201' })).toEqual([]);
+    expect(validateCatalogRecord('addresses', { label: 'Yard', zip: '21201-1234' })).toEqual([]);
+    // Garbage names the ZIP instead of being stored verbatim.
+    for (const bad of ['ABCDE', '2120', '212011', '21201-', '21201-123', '21 201']) {
+      expect(validateCatalogRecord('addresses', { label: 'Yard', zip: bad }).some((e) => /ZIP/.test(e))).toBe(true);
+    }
+    // The rule is addresses-only: other catalogs carry no zip column.
+    expect(validateCatalogRecord('customers', { name: 'Acme', zip: 'ABCDE' })).toEqual([]);
+  });
 });

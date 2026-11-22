@@ -83,6 +83,16 @@ export function validateBol(doc: Partial<BolDocument>): string[] {
   return errors;
 }
 
+/** US ZIP code: 5 digits, optionally followed by - and 4 more digits. */
+export const ZIP_RE = /^\d{5}(-\d{4})?$/;
+
+export function validateZip(zip: unknown): string[] {
+  if (typeof zip !== 'string' || !ZIP_RE.test(zip.trim())) {
+    return ['ZIP must be 5 digits, optionally followed by - and 4 more digits (e.g. 21201 or 21201-1234).'];
+  }
+  return [];
+}
+
 export function validateCatalogRecord(kind: string, rec: Record<string, unknown>): string[] {
   const errors: string[] = [];
   const name = rec.name ?? rec.model ?? rec.label;
@@ -133,6 +143,15 @@ export function validateCatalogRecord(kind: string, rec: Record<string, unknown>
   // validateSku, the same rule the inventory items already follow.
   if (kind === 'materials' && rec.sku !== undefined && rec.sku !== null && String(rec.sku).trim() !== '') {
     errors.push(...validateSku(rec.sku).map((e) => `${kind}: ${e}`));
+  }
+  // Addresses carry the catalog's only ZIP column, and it never had a
+  // rule either: 'ABCDE', '2120', '212011', '21201-' and '21 201' were
+  // stored verbatim, while every other formatted catalog field (email,
+  // weight, SKU, customer_id) is checked before it is stored. Absent /
+  // '' means no ZIP recorded (valid; the column defaults to '');
+  // anything given must be a US ZIP: 5 digits, optionally - plus 4.
+  if (kind === 'addresses' && rec.zip !== undefined && rec.zip !== null && String(rec.zip).trim() !== '') {
+    errors.push(...validateZip(String(rec.zip)).map((e) => `${kind}: ${e}`));
   }
   return errors;
 }
