@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { Store } from '../src/main/db';
 import { blankBol } from '../src/shared/types';
-import { buildLocationCode, parseLocationCode, validateLocationCode, validateMovementInput, validateSku } from '../src/shared/inventory';
+import { buildLocationCode, parseLocationCode, validateFiniteCoords, validateLocationCode, validateMovementInput, validateSku } from '../src/shared/inventory';
 
 function freshStore() {
   return new Store(':memory:');
@@ -24,6 +24,18 @@ describe('location codes', () => {
   });
   it('buildLocationCode round-trips through parseLocationCode', () => {
     expect(parseLocationCode(buildLocationCode('B', 2, 3, 4))).toEqual({ zone: 'B', aisle: 2, shelf: 3, position: 4 });
+  });
+  it('pallet/box coordinates must be finite numbers, not just typeof number', () => {
+    // The IPC gate used to check only typeof: NaN and Infinity pass typeof,
+    // Infinity was stored as a non-finite 3D position and NaN died as a raw
+    // SQLite NOT NULL error. Location coordinates already required finite.
+    expect(validateFiniteCoords('Pallet', 1, 2, 3)).toEqual([]);
+    expect(validateFiniteCoords('Box', 0, -1.5, 2.25)).toEqual([]);
+    expect(validateFiniteCoords('Pallet', NaN, 0, 0).some((e) => /Pallet x coordinate must be a finite number/.test(e))).toBe(true);
+    expect(validateFiniteCoords('Box', 0, Infinity, 0).some((e) => /Box y coordinate/.test(e))).toBe(true);
+    expect(validateFiniteCoords('Box', 0, 0, -Infinity).some((e) => /Box z coordinate/.test(e))).toBe(true);
+    expect(validateFiniteCoords('Pallet', '1' as never, 0, 0).length).toBeGreaterThan(0);
+    expect(validateFiniteCoords('Pallet', NaN, Infinity, 0).length).toBe(2);
   });
   it('rejects bad SKUs', () => {
     expect(validateSku('HOOK-5T')).toEqual([]);

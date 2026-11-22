@@ -107,6 +107,25 @@ export function validateMovementInput(m: Partial<MovementInput>): string[] {
   return errors;
 }
 
+/** Coordinates for a pallet/box in the 3D warehouse view. They must be
+ *  FINITE numbers: the pallet/box IPC handlers used to check only
+ *  `typeof x !== 'number'`, but NaN and Infinity are numbers by typeof, so
+ *  they passed that gate — Infinity was stored and read back as a
+ *  non-finite position, and NaN was bound by SQLite as NULL and exploded
+ *  as a raw "NOT NULL constraint failed" error instead of a validation
+ *  message. Location creation in the same IPC file already required
+ *  Number.isFinite for its coordinates; pallets and boxes now share
+ *  that rule through this pure validator. */
+export function validateFiniteCoords(label: string, x: unknown, y: unknown, z: unknown): string[] {
+  const errors: string[] = [];
+  for (const [axis, v] of [['x', x], ['y', y], ['z', z]] as const) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      errors.push(`${label} ${axis} coordinate must be a finite number.`);
+    }
+  }
+  return errors;
+}
+
 export interface WarehouseDimsInput {
   name: string;
   widthM: number;

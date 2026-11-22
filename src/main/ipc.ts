@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AppSettings, BolDocument, CatalogKind, InvItem, InvLocation, Warehouse } from '../shared/types';
 import { allocateBolNumber } from '../shared/bolNumbering';
-import { validateBol, validateCatalogRecord, validateInvItem, validateLocationCode, validateMovementInput, validateWarehouseDims } from '../shared/validation';
+import { validateBol, validateCatalogRecord, validateFiniteCoords, validateInvItem, validateLocationCode, validateMovementInput, validateWarehouseDims } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 import { sanitizeIpcError } from '../shared/errors';
 import { generateBolPdf } from '../shared/pdf';
@@ -396,7 +396,8 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
   });
   handle('inventory:pallet-create', (_e, code: string, locationId: number | null, x: number, y: number, z: number) => {
     if (typeof code !== 'string' || !code.trim()) return fail('Pallet code is required.');
-    if (typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number') return fail('Pallet coordinates must be numbers.');
+    const palletCoordErrors = validateFiniteCoords('Pallet', x, y, z);
+    if (palletCoordErrors.length) return fail(palletCoordErrors.join(' '));
     try { return ok(store.createPallet(code.trim(), locationId == null ? null : Number(locationId), x, y, z)); }
     catch (err) { return fail(sanitizeIpcError(err)); }
   });
@@ -405,7 +406,8 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
   });
   handle('inventory:box-create', (_e, code: string, palletId: number | null, locationId: number | null, x: number, y: number, z: number) => {
     if (typeof code !== 'string' || !code.trim()) return fail('Box code is required.');
-    if (typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number') return fail('Box coordinates must be numbers.');
+    const boxCoordErrors = validateFiniteCoords('Box', x, y, z);
+    if (boxCoordErrors.length) return fail(boxCoordErrors.join(' '));
     try { return ok(store.createBox(code.trim(), palletId == null ? null : Number(palletId), locationId == null ? null : Number(locationId), x, y, z)); }
     catch (err) { return fail(sanitizeIpcError(err)); }
   });
