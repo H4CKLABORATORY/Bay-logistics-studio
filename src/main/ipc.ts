@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AppSettings, BolDocument, CatalogKind, InvItem, InvLocation, Warehouse } from '../shared/types';
 import { allocateBolNumber } from '../shared/bolNumbering';
-import { validateBol, validateCatalogRecord, validateFiniteCoords, validateInvItem, validateLocationCode, validateMovementInput, validateWarehouseDims } from '../shared/validation';
+import { validateBol, validateCatalogRecord, validateFiniteCoords, validateInvItem, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateWarehouseDims } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 import { sanitizeIpcError } from '../shared/errors';
 import { generateBolPdf } from '../shared/pdf';
@@ -398,7 +398,10 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
     if (typeof code !== 'string' || !code.trim()) return fail('Pallet code is required.');
     const palletCoordErrors = validateFiniteCoords('Pallet', x, y, z);
     if (palletCoordErrors.length) return fail(palletCoordErrors.join(' '));
-    try { return ok(store.createPallet(code.trim(), locationId == null ? null : Number(locationId), x, y, z)); }
+    const palletLocationId = locationId == null ? null : Number(locationId);
+    const palletIdErrors = validateOptionalPositiveId('Pallet location id', palletLocationId);
+    if (palletIdErrors.length) return fail(palletIdErrors.join(' '));
+    try { return ok(store.createPallet(code.trim(), palletLocationId, x, y, z)); }
     catch (err) { return fail(sanitizeIpcError(err)); }
   });
   handle('inventory:boxes', () => {
@@ -408,7 +411,14 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
     if (typeof code !== 'string' || !code.trim()) return fail('Box code is required.');
     const boxCoordErrors = validateFiniteCoords('Box', x, y, z);
     if (boxCoordErrors.length) return fail(boxCoordErrors.join(' '));
-    try { return ok(store.createBox(code.trim(), palletId == null ? null : Number(palletId), locationId == null ? null : Number(locationId), x, y, z)); }
+    const boxPalletId = palletId == null ? null : Number(palletId);
+    const boxLocationId = locationId == null ? null : Number(locationId);
+    const boxIdErrors = [
+      ...validateOptionalPositiveId('Box pallet id', boxPalletId),
+      ...validateOptionalPositiveId('Box location id', boxLocationId),
+    ];
+    if (boxIdErrors.length) return fail(boxIdErrors.join(' '));
+    try { return ok(store.createBox(code.trim(), boxPalletId, boxLocationId, x, y, z)); }
     catch (err) { return fail(sanitizeIpcError(err)); }
   });
 

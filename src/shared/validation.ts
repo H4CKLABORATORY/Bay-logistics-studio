@@ -1,10 +1,10 @@
 // Field validation for BOL documents. Pure functions — covered by Vitest.
 import type { BolDocument } from './types';
 import { isValidCalendarDate } from './dates';
-import { validateFiniteCoords, validateInvItem, validateLocationCode, validateMovementInput, validateWarehouseDims } from './inventory';
+import { validateFiniteCoords, validateInvItem, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateWarehouseDims } from './inventory';
 import { isValidWeight } from './reports';
 
-export { validateFiniteCoords, validateInvItem, validateLocationCode, validateMovementInput, validateWarehouseDims };
+export { validateFiniteCoords, validateInvItem, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateWarehouseDims };
 export type { InvItemInput, MovementInput, WarehouseDimsInput } from './inventory';
 
 export function validateBol(doc: Partial<BolDocument>): string[] {

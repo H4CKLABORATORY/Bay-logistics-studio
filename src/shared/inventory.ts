@@ -126,6 +126,22 @@ export function validateFiniteCoords(label: string, x: unknown, y: unknown, z: u
   return errors;
 }
 
+/** Optional foreign-key ids on pallet/box creation (locationId, palletId).
+ *  They may be null (unassigned), but when given they must be POSITIVE
+ *  INTEGERS — the same rule validateMovementInput applies to its bolId and
+ *  location ids. The IPC handlers used to pass them through Number(...)
+ *  with no rule at all: a negative (-3) or fractional (2.5) id reached the
+ *  Store and exploded as a raw "FOREIGN KEY constraint failed", and NaN
+ *  (Number of a non-numeric IPC value) was bound by SQLite as NULL, so the
+ *  caller's reference silently vanished. */
+export function validateOptionalPositiveId(label: string, value: unknown): string[] {
+  if (value === null || value === undefined) return [];
+  if (!Number.isInteger(value) || (value as number) <= 0) {
+    return [`${label} must be a positive integer when given.`];
+  }
+  return [];
+}
+
 export interface WarehouseDimsInput {
   name: string;
   widthM: number;

@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { Store } from '../src/main/db';
 import { blankBol } from '../src/shared/types';
-import { buildLocationCode, parseLocationCode, validateFiniteCoords, validateLocationCode, validateMovementInput, validateSku } from '../src/shared/inventory';
+import { buildLocationCode, parseLocationCode, validateFiniteCoords, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateSku } from '../src/shared/inventory';
 
 function freshStore() {
   return new Store(':memory:');
@@ -36,6 +36,21 @@ describe('location codes', () => {
     expect(validateFiniteCoords('Box', 0, 0, -Infinity).some((e) => /Box z coordinate/.test(e))).toBe(true);
     expect(validateFiniteCoords('Pallet', '1' as never, 0, 0).length).toBeGreaterThan(0);
     expect(validateFiniteCoords('Pallet', NaN, Infinity, 0).length).toBe(2);
+  });
+  it('pallet/box optional ids must be positive integers when given', () => {
+    // The IPC handlers used to pass locationId/palletId through Number(...)
+    // with no rule: -3 and 2.5 reached the Store and exploded as a raw
+    // FOREIGN KEY error, and NaN was bound as NULL, silently dropping the
+    // caller's reference. Movements already applied this rule to their ids.
+    expect(validateOptionalPositiveId('Pallet location id', null)).toEqual([]);
+    expect(validateOptionalPositiveId('Box pallet id', undefined)).toEqual([]);
+    expect(validateOptionalPositiveId('Pallet location id', 1)).toEqual([]);
+    expect(validateOptionalPositiveId('Box location id', 42)).toEqual([]);
+    expect(validateOptionalPositiveId('Pallet location id', -3)).toEqual(['Pallet location id must be a positive integer when given.']);
+    expect(validateOptionalPositiveId('Box pallet id', 2.5)).toEqual(['Box pallet id must be a positive integer when given.']);
+    expect(validateOptionalPositiveId('Box location id', 0).length).toBe(1);
+    expect(validateOptionalPositiveId('Box pallet id', NaN).length).toBe(1);
+    expect(validateOptionalPositiveId('Pallet location id', '3' as never).length).toBe(1);
   });
   it('rejects bad SKUs', () => {
     expect(validateSku('HOOK-5T')).toEqual([]);
