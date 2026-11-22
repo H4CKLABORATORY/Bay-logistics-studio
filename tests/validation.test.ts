@@ -114,4 +114,19 @@ describe('validateCatalogRecord', () => {
     expect(validateCatalogRecord('customers', { name: 'Acme', email: 'not-an-email' }).length).toBeGreaterThan(0);
     expect(validateCatalogRecord('customers', { name: 'Acme', email: 'a@b.com' })).toEqual([]);
   });
+  it('validates a project customer_id: unassigned or positive integer only', () => {
+    // Unassigned: absent, null, and the '' the Catalogs form sends for a new project.
+    expect(validateCatalogRecord('projects', { name: 'P' })).toEqual([]);
+    expect(validateCatalogRecord('projects', { name: 'P', customer_id: null })).toEqual([]);
+    expect(validateCatalogRecord('projects', { name: 'P', customer_id: '' })).toEqual([]);
+    // Assigned: a positive integer, as a number or as the form's numeric string.
+    expect(validateCatalogRecord('projects', { name: 'P', customer_id: 7 })).toEqual([]);
+    expect(validateCatalogRecord('projects', { name: 'P', customer_id: '7' })).toEqual([]);
+    // Anything else names customer_id instead of a raw FOREIGN KEY failure downstream.
+    for (const bad of [-3, 0, 2.5, NaN, 'abc', '2.5', '-3']) {
+      expect(validateCatalogRecord('projects', { name: 'P', customer_id: bad }).some((e) => /customer_id/.test(e))).toBe(true);
+    }
+    // The rule is projects-only: other catalogs carry no customer_id column.
+    expect(validateCatalogRecord('customers', { name: 'Acme', customer_id: -3 })).toEqual([]);
+  });
 });

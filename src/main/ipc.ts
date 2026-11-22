@@ -270,6 +270,9 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
   });
   handle('catalog:create', (_e, kind: CatalogKind, rec: Record<string, unknown>) => {
     if (!isCatalogKind(kind)) return fail(`Unknown catalog "${String(kind)}"`);
+    if (kind === 'projects' && rec && 'customer_id' in rec) {
+      rec = { ...rec, customer_id: rec.customer_id === '' || rec.customer_id == null ? null : Number(rec.customer_id) };
+    }
     const errors = validateCatalogRecord(kind, rec);
     if (errors.length) return fail(errors.join(' '));
     try {
@@ -280,6 +283,9 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
   });
   handle('catalog:update', (_e, kind: CatalogKind, id: number, rec: Record<string, unknown>) => {
     if (!isCatalogKind(kind)) return fail(`Unknown catalog "${String(kind)}"`);
+    if (kind === 'projects' && rec && 'customer_id' in rec) {
+      rec = { ...rec, customer_id: rec.customer_id === '' || rec.customer_id == null ? null : Number(rec.customer_id) };
+    }
     const errors = validateCatalogRecord(kind, rec);
     if (errors.length) return fail(errors.join(' '));
     try {

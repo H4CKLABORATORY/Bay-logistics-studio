@@ -199,6 +199,23 @@ describe('search treats % and _ literally (LIKE escape)', () => {
     expect(skus('HOOK')).toEqual(['HOOK-5T', 'HOOK_5T']);
   });
 
+  it('catalogs: a project with no customer stores NULL, a form string id stores the number', () => {
+    const store = new Store(':memory:');
+    const cust = store.createCatalog('customers', { name: 'Acme', contact: '', phone: '', email: '', address: '' });
+    // '' is what the Catalogs form sends for an unassigned customer; it used
+    // to reach the FK column verbatim and throw a raw FOREIGN KEY failure.
+    const noCust = store.createCatalog('projects', { name: 'NoCust', customer_id: '', description: '' });
+    const nullCust = store.createCatalog('projects', { name: 'NullCust', customer_id: null as never, description: '' });
+    const strCust = store.createCatalog('projects', { name: 'StrCust', customer_id: String(cust.id) as never, description: '' });
+    const rows = store.listCatalog('projects', '');
+    expect(rows.find((r) => r.id === noCust.id)?.customer_id).toBeNull();
+    expect(rows.find((r) => r.id === nullCust.id)?.customer_id).toBeNull();
+    expect(rows.find((r) => r.id === strCust.id)?.customer_id).toBe(cust.id);
+    // Clearing the customer on update also stores NULL, not ''.
+    store.updateCatalog('projects', strCust.id!, { name: 'StrCust', customer_id: '', description: '' });
+    expect(store.listCatalog('projects', '').find((r) => r.id === strCust.id)?.customer_id).toBeNull();
+  });
+
   it('catalogs: _ and % are literal', () => {
     const store = new Store(':memory:');
     store.createCatalog('customers', { name: 'A_B Co', contact: '', phone: '', email: '', address: '' });

@@ -92,5 +92,27 @@ export function validateCatalogRecord(kind: string, rec: Record<string, unknown>
   if (rec.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(rec.email))) {
     errors.push(`${kind}: email looks invalid.`);
   }
+  if (kind === 'projects' && 'customer_id' in rec) {
+    // A project's customer_id is an optional FK to customers(id), but
+    // validateCatalogRecord never checked it: the Catalogs form sends every
+    // field as a string, so an unassigned customer arrives as '' — which is
+    // not NULL, matches no customer and exploded as a raw "FOREIGN KEY
+    // constraint failed" (a project with no customer could not be created
+    // from the form at all); -3, 2.5 and 'abc' hit the same raw FK error,
+    // and NaN was bound by SQLite as NULL so the link silently vanished.
+    // '' / null / absent mean unassigned (valid); a number or a numeric
+    // string must be a positive integer — the same rule
+    // validateOptionalPositiveId applies to the BOL and pallet/box ids.
+    const v = rec.customer_id;
+    if (v !== undefined && v !== null && v !== '') {
+      if (typeof v === 'string') {
+        if (!/^\d+$/.test(v.trim()) || Number(v) <= 0) {
+          errors.push(`${kind}: customer_id must be a positive integer when given.`);
+        }
+      } else {
+        errors.push(...validateOptionalPositiveId('customer_id', v).map((e) => `${kind}: ${e}`));
+      }
+    }
+  }
   return errors;
 }

@@ -70,6 +70,21 @@ export const CATALOG_TABLES: Record<CatalogKind, { columns: string[]; create: st
   },
 };
 
+/** Value bound for a catalog column. Text columns default a missing value
+ *  to '', as before — but customer_id (projects -> customers.id) is a
+ *  nullable INTEGER foreign key: '' is not NULL, matches no customer and
+ *  made the INSERT/UPDATE explode as a raw "FOREIGN KEY constraint
+ *  failed", so an unassigned customer ('' / null / absent — the Catalogs
+ *  form sends '') must bind a real NULL, and a numeric string from the
+ *  form must bind as a number. */
+function catalogColumnValue(column: string, value: unknown): string | number | null {
+  if (column === 'customer_id') {
+    if (value === '' || value === null || value === undefined) return null;
+    return typeof value === 'string' ? Number(value) : (value as number);
+  }
+  return (value ?? '') as string | number;
+}
+
 const MIGRATIONS = [
   `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
@@ -502,7 +517,7 @@ export class Store {
     const cols = CATALOG_TABLES[kind].columns;
     const placeholders = cols.map(() => '?').join(', ');
     const info = this.db.prepare(`INSERT INTO ${kind} (${cols.join(', ')}) VALUES (${placeholders})`)
-      .run(...cols.map((c) => (rec[c] ?? '') as string | number));
+      .run(...cols.map((c) => catalogColumnValue(c, rec[c])));
     return { ...rec, id: Number(info.lastInsertRowid) };
   }
 
@@ -510,7 +525,7 @@ export class Store {
     const cols = CATALOG_TABLES[kind].columns;
     const setClause = cols.map((c) => `${c} = ?`).join(', ');
     this.db.prepare(`UPDATE ${kind} SET ${setClause} WHERE id = ?`)
-      .run(...cols.map((c) => (rec[c] ?? '') as string | number), id);
+      .run(...cols.map((c) => catalogColumnValue(c, rec[c])), id);
   }
 
   deleteCatalog(kind: CatalogKind, id: number): void {
