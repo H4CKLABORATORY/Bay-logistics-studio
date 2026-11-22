@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { Store } from '../src/main/db';
 import { blankBol } from '../src/shared/types';
-import { buildLocationCode, parseLocationCode, validateFiniteCoords, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateSku } from '../src/shared/inventory';
+import { buildLocationCode, parseLocationCode, validateFiniteCoords, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateSku } from '../src/shared/inventory';
 
 function freshStore() {
   return new Store(':memory:');
@@ -51,6 +51,22 @@ describe('location codes', () => {
     expect(validateOptionalPositiveId('Box location id', 0).length).toBe(1);
     expect(validateOptionalPositiveId('Box pallet id', NaN).length).toBe(1);
     expect(validateOptionalPositiveId('Pallet location id', '3' as never).length).toBe(1);
+  });
+  it('location capacity must be a whole number of 0 or more when given', () => {
+    // The location-create IPC handler used to pass capacity through with
+    // no rule: -5, 2.5 and Infinity were stored verbatim (SQLite affinity
+    // keeps 2.5 in an INTEGER column) and NaN died as a raw NOT NULL error.
+    // 0 is valid: it means no limit (the dashboard only flags capacity > 0),
+    // and a missing capacity is valid because the Store defaults it to 0.
+    expect(validateLocationCapacity(undefined)).toEqual([]);
+    expect(validateLocationCapacity(null)).toEqual([]);
+    expect(validateLocationCapacity(0)).toEqual([]);
+    expect(validateLocationCapacity(100)).toEqual([]);
+    expect(validateLocationCapacity(-5)).toEqual(['Location capacity must be a whole number of 0 or more (0 means no limit).']);
+    expect(validateLocationCapacity(2.5).length).toBe(1);
+    expect(validateLocationCapacity(NaN).length).toBe(1);
+    expect(validateLocationCapacity(Infinity).length).toBe(1);
+    expect(validateLocationCapacity('100' as never).length).toBe(1);
   });
   it('rejects bad SKUs', () => {
     expect(validateSku('HOOK-5T')).toEqual([]);

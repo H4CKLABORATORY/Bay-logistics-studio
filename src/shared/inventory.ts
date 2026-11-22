@@ -142,6 +142,23 @@ export function validateOptionalPositiveId(label: string, value: unknown): strin
   return [];
 }
 
+/** Location capacity (units a location may hold; 0 = no limit, the
+ *  dashboard only flags locations with capacity > 0). It is optional —
+ *  the Store defaults a missing capacity to 0 — but when given it must be
+ *  a WHOLE NUMBER of 0 or more. The location-create IPC handler used to
+ *  pass it through with no rule at all: -5, 2.5 and Infinity were stored
+ *  verbatim as the capacity of a real location (2.5 survives the INTEGER
+ *  column because SQLite affinity only converts lossless values), and
+ *  NaN was bound as NULL and exploded as a raw "NOT NULL constraint
+ *  failed" instead of a validation message. */
+export function validateLocationCapacity(value: unknown): string[] {
+  if (value === null || value === undefined) return [];
+  if (!Number.isInteger(value) || (value as number) < 0) {
+    return ['Location capacity must be a whole number of 0 or more (0 means no limit).'];
+  }
+  return [];
+}
+
 export interface WarehouseDimsInput {
   name: string;
   widthM: number;

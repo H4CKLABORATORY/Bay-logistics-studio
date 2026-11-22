@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AppSettings, BolDocument, CatalogKind, InvItem, InvLocation, Warehouse } from '../shared/types';
 import { allocateBolNumber } from '../shared/bolNumbering';
-import { validateBol, validateCatalogRecord, validateFiniteCoords, validateInvItem, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateWarehouseDims } from '../shared/validation';
+import { validateBol, validateCatalogRecord, validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateWarehouseDims } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 import { sanitizeIpcError } from '../shared/errors';
 import { generateBolPdf } from '../shared/pdf';
@@ -338,6 +338,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
   handle('inventory:location-create', (_e, loc: InvLocation) => {
     const errors = validateLocationCode(loc?.code);
     if (!loc || !Number.isInteger(loc.warehouseId) || loc.warehouseId <= 0) errors.push('A valid warehouse is required.');
+    errors.push(...validateLocationCapacity(loc?.capacity));
     const parsed = parseLocationCode(String(loc?.code ?? ''));
     if (parsed && (parsed.aisle !== loc.aisle || parsed.shelf !== loc.shelf || parsed.position !== loc.position || parsed.zone !== String(loc.zone).toUpperCase())) {
       errors.push('Location code does not match its zone/aisle/shelf/position.');
