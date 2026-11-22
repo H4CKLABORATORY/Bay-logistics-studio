@@ -175,4 +175,19 @@ describe('validateCatalogRecord', () => {
     // The rule is addresses-only: other catalogs carry no zip column.
     expect(validateCatalogRecord('customers', { name: 'Acme', zip: 'ABCDE' })).toEqual([]);
   });
+  it('validates the addresses state: absent/empty or a 2-letter code', () => {
+    // No state recorded: absent and '' are valid (the column defaults to '').
+    expect(validateCatalogRecord('addresses', { label: 'Yard' })).toEqual([]);
+    expect(validateCatalogRecord('addresses', { label: 'Yard', state: '' })).toEqual([]);
+    // Valid US state codes, any case, surrounding spaces trimmed.
+    expect(validateCatalogRecord('addresses', { label: 'Yard', state: 'MD' })).toEqual([]);
+    expect(validateCatalogRecord('addresses', { label: 'Yard', state: 'md' })).toEqual([]);
+    expect(validateCatalogRecord('addresses', { label: 'Yard', state: ' VA ' })).toEqual([]);
+    // Garbage names the STATE instead of being stored verbatim.
+    for (const bad of ['Marylandd', 'M', '123', 'M D', 'MD1', 'M1']) {
+      expect(validateCatalogRecord('addresses', { label: 'Yard', state: bad }).some((e) => /STATE/.test(e))).toBe(true);
+    }
+    // The rule is addresses-only: other catalogs carry no state column.
+    expect(validateCatalogRecord('customers', { name: 'Acme', state: '123' })).toEqual([]);
+  });
 });

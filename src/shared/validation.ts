@@ -93,6 +93,16 @@ export function validateZip(zip: unknown): string[] {
   return [];
 }
 
+/** US state code: exactly 2 letters (e.g. MD, VA, DC). */
+export const STATE_RE = /^[A-Za-z]{2}$/;
+
+export function validateState(state: unknown): string[] {
+  if (typeof state !== 'string' || !STATE_RE.test(state.trim())) {
+    return ['STATE must be a 2-letter US state code (e.g. MD).'];
+  }
+  return [];
+}
+
 export function validateCatalogRecord(kind: string, rec: Record<string, unknown>): string[] {
   const errors: string[] = [];
   const name = rec.name ?? rec.model ?? rec.label;
@@ -152,6 +162,18 @@ export function validateCatalogRecord(kind: string, rec: Record<string, unknown>
   // anything given must be a US ZIP: 5 digits, optionally - plus 4.
   if (kind === 'addresses' && rec.zip !== undefined && rec.zip !== null && String(rec.zip).trim() !== '') {
     errors.push(...validateZip(String(rec.zip)).map((e) => `${kind}: ${e}`));
+  }
+  // Addresses also carry the catalog's only state column, and it never
+  // had a rule either: 'Marylandd', 'M', '123', 'M D' and 'MD1' were
+  // stored verbatim, while its paired formatted column (zip, above) is
+  // checked before it is stored and every address the house itself
+  // writes uses the 2-letter code ('MD' in the seed address and the
+  // parsed delivery addresses). Absent / '' means no state recorded
+  // (valid; the column defaults to ''); anything given must be exactly
+  // 2 letters. The rule checks the code's shape only, not membership
+  // in the USPS list, so it cannot drift from that list.
+  if (kind === 'addresses' && rec.state !== undefined && rec.state !== null && String(rec.state).trim() !== '') {
+    errors.push(...validateState(String(rec.state)).map((e) => `${kind}: ${e}`));
   }
   return errors;
 }
