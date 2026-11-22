@@ -77,6 +77,15 @@ describe('validateBol', () => {
     const doc = { ...validBol(), template: 'delivery' as const, receiverName: 'John', receiverDate: '2024-02-29' };
     expect(validateBol(doc)).toEqual([]);
   });
+  it('rejects non-positive-integer customer/project ids, accepts absent or valid ones', () => {
+    expect(validateBol({ ...validBol(), customerId: -3 }).some((e) => /Customer id/.test(e))).toBe(true);
+    expect(validateBol({ ...validBol(), customerId: 2.5 }).some((e) => /Customer id/.test(e))).toBe(true);
+    expect(validateBol({ ...validBol(), customerId: NaN }).some((e) => /Customer id/.test(e))).toBe(true);
+    expect(validateBol({ ...validBol(), projectId: -1 }).some((e) => /Project id/.test(e))).toBe(true);
+    expect(validateBol({ ...validBol(), projectId: 0 }).some((e) => /Project id/.test(e))).toBe(true);
+    expect(validateBol({ ...validBol(), customerId: null, projectId: null })).toEqual([]);
+    expect(validateBol({ ...validBol(), customerId: 7, projectId: 12 })).toEqual([]);
+  });
   it('requires receiver date when a receiver name is given on a delivery BOL', () => {
     const doc = { ...validBol(), template: 'delivery' as const, receiverName: 'John', receiverDate: '' };
     expect(validateBol(doc).length).toBeGreaterThan(0);

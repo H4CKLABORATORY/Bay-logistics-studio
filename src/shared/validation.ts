@@ -43,6 +43,16 @@ export function validateBol(doc: Partial<BolDocument>): string[] {
       }
     });
   }
+  // Customer/project ids are optional links to catalog records, but when
+  // given they must be POSITIVE INTEGERS — the same rule
+  // validateOptionalPositiveId already applies to the pallet/box ids.
+  // validateBol used to check neither field at all: -3 and 2.5 were stored
+  // verbatim in the INTEGER columns as dangling references (bol_documents
+  // declares no FK on customer_id/project_id, so nothing downstream ever
+  // complained), and NaN was bound by SQLite as NULL, so the caller's
+  // link silently vanished.
+  errors.push(...validateOptionalPositiveId('Customer id', doc.customerId));
+  errors.push(...validateOptionalPositiveId('Project id', doc.projectId));
   if (doc.template === 'warehouse') {
     // Internal signatures are optional until the job is complete, but if one is
     // filled the others are expected to be filled at print time — warn, don't block.
