@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateBol, validateCatalogRecord, validateCompanySettings } from '../src/shared/validation';
+import { validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings } from '../src/shared/validation';
 import { validateInvItem } from '../src/shared/inventory';
 import { blankBol, DEFAULT_SETTINGS } from '../src/shared/types';
 
@@ -271,5 +271,36 @@ describe('validateCompanySettings', () => {
       expect(validateCompanySettings({ phone })).toEqual([]);
     }
     expect(validateCompanySettings({ email: 'ops@baycrane-ma.com' })).toEqual([]);
+  });
+});
+
+describe('validateBackupsSettings', () => {
+  it('accepts the default block and an absent block', () => {
+    expect(validateBackupsSettings(DEFAULT_SETTINGS.backups)).toEqual([]);
+    expect(validateBackupsSettings(undefined)).toEqual([]);
+    expect(validateBackupsSettings({ autoBackup: false, intervalDays: 30, lastBackupAt: '2026-11-20T00:00:00.000Z' })).toEqual([]);
+    expect(validateBackupsSettings({ autoBackup: true, intervalDays: 1 })).toEqual([]);
+    expect(validateBackupsSettings({ autoBackup: true, intervalDays: 90 })).toEqual([]);
+  });
+  it('rejects a non-object block — including null, which no merge rescues', () => {
+    expect(validateBackupsSettings(null)).toEqual(['Backups settings must be an object.']);
+    expect(validateBackupsSettings('garbage')).toEqual(['Backups settings must be an object.']);
+    expect(validateBackupsSettings(42)).toEqual(['Backups settings must be an object.']);
+    expect(validateBackupsSettings([true, 7])).toEqual(['Backups settings must be an object.']);
+  });
+  it('rejects a partial block — the shallow merge would lose intervalDays', () => {
+    expect(validateBackupsSettings({ autoBackup: false }).length).toBeGreaterThan(0);
+    expect(validateBackupsSettings({ intervalDays: 7 }).length).toBeGreaterThan(0);
+    expect(validateBackupsSettings({}).length).toBeGreaterThan(0);
+  });
+  it('rejects garbage field types stored verbatim before this gate', () => {
+    expect(validateBackupsSettings({ autoBackup: 'yes', intervalDays: 7 }).length).toBeGreaterThan(0);
+    expect(validateBackupsSettings({ autoBackup: true, intervalDays: 'abc' }).length).toBeGreaterThan(0);
+    expect(validateBackupsSettings({ autoBackup: true, intervalDays: 7, lastBackupAt: 123 }).length).toBeGreaterThan(0);
+  });
+  it('rejects intervals outside the renderer range of 1..90 whole days', () => {
+    for (const intervalDays of [-500, 0, 91, 99999, 2.5, NaN]) {
+      expect(validateBackupsSettings({ autoBackup: true, intervalDays }).length).toBeGreaterThan(0);
+    }
   });
 });

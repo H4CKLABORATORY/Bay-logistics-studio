@@ -277,3 +277,43 @@ export function validateCompanySettings(company: unknown): string[] {
   }
   return errors;
 }
+
+/** Settings gate for the backups block (autoBackup / intervalDays /
+ *  lastBackupAt) — the backup-reminder settings. The settings:set IPC
+ *  handler used to check only brandName and the numbering / print /
+ *  company blocks, so a corrupt backups block was stored verbatim and
+ *  only surfaced in its consumers (measured against the real Store):
+ *  a NULL block makes the Settings and SetupWizard reads THROW
+ *  "Cannot read properties of null (reading 'autoBackup')", a raw
+ *  string block leaves both fields undefined, a non-boolean autoBackup
+ *  and a non-number intervalDays are stored verbatim, and intervalDays
+ *  -500, 99999 and 2.5 are stored verbatim although the renderer
+ *  constrains the interval to whole days 1..90 (SetupWizard). Like
+ *  print — and unlike company — a PARTIAL block is NOT safe:
+ *  getSettings merges settings only at the top level, so a stored
+ *  { autoBackup: false } replaces the whole block and intervalDays is
+ *  undefined for the wizard (measured); a present block must therefore
+ *  be complete. An ABSENT block is valid: getSettings falls back to
+ *  the default backups block. A null block is NOT valid here (unlike
+ *  company, whose deep merge rescues null): nothing rescues a stored
+ *  null backups block, it is exactly the case that throws. */
+export function validateBackupsSettings(backups: unknown): string[] {
+  if (backups === undefined) return [];
+  if (typeof backups !== 'object' || backups === null || Array.isArray(backups)) {
+    return ['Backups settings must be an object.'];
+  }
+  const b = backups as {
+    autoBackup?: unknown; intervalDays?: unknown; lastBackupAt?: unknown;
+  };
+  const errors: string[] = [];
+  if (typeof b.autoBackup !== 'boolean') {
+    errors.push('Backup reminder must be on or off.');
+  }
+  if (!Number.isInteger(b.intervalDays) || (b.intervalDays as number) < 1 || (b.intervalDays as number) > 90) {
+    errors.push('Backup reminder interval must be a whole number of days between 1 and 90.');
+  }
+  if (b.lastBackupAt !== undefined && typeof b.lastBackupAt !== 'string') {
+    errors.push('Last backup time must be text.');
+  }
+  return errors;
+}
