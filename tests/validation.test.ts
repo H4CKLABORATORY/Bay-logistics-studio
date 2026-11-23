@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { validateBol, validateCatalogRecord } from '../src/shared/validation';
+import { validateBol, validateCatalogRecord, validateCompanySettings } from '../src/shared/validation';
 import { validateInvItem } from '../src/shared/inventory';
-import { blankBol } from '../src/shared/types';
+import { blankBol, DEFAULT_SETTINGS } from '../src/shared/types';
 
 function validBol() {
   return {
@@ -231,5 +231,45 @@ describe('validateCatalogRecord', () => {
     expect(validateCatalogRecord('projects', { name: 'P', email: 'not-an-email' })).toEqual([]);
     expect(validateCatalogRecord('items', { model: 'M1', email: 'not-an-email' })).toEqual([]);
     expect(validateCatalogRecord('materials', { name: 'Mat', email: 'not-an-email' })).toEqual([]);
+  });
+});
+
+describe('validateCompanySettings', () => {
+  it('accepts the default block, an absent block and a partial block', () => {
+    expect(validateCompanySettings(DEFAULT_SETTINGS.company)).toEqual([]);
+    expect(validateCompanySettings(undefined)).toEqual([]);
+    expect(validateCompanySettings(null)).toEqual([]);
+    // getSettings merges company deeply over the defaults, so a partial
+    // block is safe (unlike print) and blank fields fall back to them.
+    expect(validateCompanySettings({ name: 'Only Name LLC' })).toEqual([]);
+    expect(validateCompanySettings({ name: 'X', phone: '', email: '   ' })).toEqual([]);
+    expect(validateCompanySettings({})).toEqual([]);
+  });
+  it('rejects a non-object block that getSettings would spread into character keys', () => {
+    expect(validateCompanySettings('garbage')).toEqual(['Company settings must be an object.']);
+    expect(validateCompanySettings(42)).toEqual(['Company settings must be an object.']);
+    expect(validateCompanySettings(['Bay', 'Crane'])).toEqual(['Company settings must be an object.']);
+  });
+  it('rejects non-text fields that make getSettings throw reading .trim', () => {
+    for (const bad of [
+      { name: 42 }, { address: 123 }, { website: 7 },
+      { phone: 2025296100 }, { email: 5 },
+    ]) {
+      expect(validateCompanySettings(bad).length).toBeGreaterThan(0);
+    }
+  });
+  it('rejects garbage phone and email that would print verbatim on every BOL', () => {
+    for (const phone of ['abc!!', 'call me', '123', '555-1234']) {
+      expect(validateCompanySettings({ phone }).some((e) => /PHONE/.test(e))).toBe(true);
+    }
+    for (const email of ['not-an-email', 'a@b', 'a b@c.com', '@x.com']) {
+      expect(validateCompanySettings({ email }).some((e) => /EMAIL/.test(e))).toBe(true);
+    }
+  });
+  it('accepts the valid phone forms and emails the house itself writes', () => {
+    for (const phone of ['(202) 529-6100', '202-529-6100', '2025296100', '+1 202-529-6100']) {
+      expect(validateCompanySettings({ phone })).toEqual([]);
+    }
+    expect(validateCompanySettings({ email: 'ops@baycrane-ma.com' })).toEqual([]);
   });
 });

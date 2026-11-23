@@ -232,3 +232,48 @@ export function validateCatalogRecord(kind: string, rec: Record<string, unknown>
   }
   return errors;
 }
+
+/** Settings gate for the company block (name / address / phone / email /
+ *  website) — the data printed in the header and SHIP FROM block of every
+ *  BOL PDF. The settings:set IPC handler used to check only brandName
+ *  and the numbering / print blocks, so a corrupt company block was
+ *  stored verbatim and only surfaced in its consumers (measured against
+ *  the real Store): a numeric name or phone makes getSettings itself
+ *  THROW "merged.company[k]?.trim is not a function", so every later
+ *  settings read fails; a non-object block (a raw string) is spread by
+ *  getSettings into character-index keys that pollute the company data;
+ *  and garbage phone / email strings are stored verbatim and printed on
+ *  every BOL. Unlike the print block, an ABSENT or PARTIAL company block
+ *  is safe — getSettings merges company deeply over the defaults and
+ *  backfills blank fields from them — so only the fields actually given
+ *  are checked: each must be text, and a non-blank phone / email must
+ *  pass the same validatePhone / validateEmail rules the catalog
+ *  records already follow. Blank means "fall back to the default"
+ *  (valid), exactly as getSettings treats it. */
+export function validateCompanySettings(company: unknown): string[] {
+  if (company === undefined || company === null) return [];
+  if (typeof company !== 'object' || Array.isArray(company)) {
+    return ['Company settings must be an object.'];
+  }
+  const c = company as {
+    name?: unknown; address?: unknown; phone?: unknown;
+    email?: unknown; website?: unknown;
+  };
+  const errors: string[] = [];
+  for (const field of ['name', 'address', 'website'] as const) {
+    if (c[field] !== undefined && typeof c[field] !== 'string') {
+      errors.push(`Company ${field} must be text.`);
+    }
+  }
+  if (c.phone !== undefined && typeof c.phone !== 'string') {
+    errors.push('Company phone must be text.');
+  } else if (typeof c.phone === 'string' && c.phone.trim() !== '') {
+    errors.push(...validatePhone(c.phone).map((e) => `Company: ${e}`));
+  }
+  if (c.email !== undefined && typeof c.email !== 'string') {
+    errors.push('Company email must be text.');
+  } else if (typeof c.email === 'string' && c.email.trim() !== '') {
+    errors.push(...validateEmail(c.email).map((e) => `Company: ${e}`));
+  }
+  return errors;
+}
