@@ -320,3 +320,93 @@ describe('restoreAll inventory gate (bay-restore-inventory-validation)', () => {
     expect(dst.getStockQty(item.id!, loc.id!)).toBe(4);
   });
 });
+
+describe('restoreAll templates gate (bay-restore-templates-validation)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    return src;
+  }
+
+  function withTemplate(mutate: (t: Record<string, unknown>) => void): Record<string, unknown> {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    const t = (dump.templates as Record<string, unknown>[]).find((r) => r.key === 'warehouse')!;
+    mutate(t);
+    return dump;
+  }
+
+  it('rejects an unknown template key and a blank name, destination untouched', () => {
+    const dst = seededStore();
+    expect(() => dst.restoreAll(withTemplate((t) => { t.key = 'garbage'; })))
+      .toThrow(/invalid template in backup: Template key must be one of/);
+    expect(() => dst.restoreAll(withTemplate((t) => { t.name = '   '; })))
+      .toThrow(/invalid template in backup: Template name is required\./);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+    expect(dst.listTemplates().find((r) => r.key === 'warehouse')!.name).toBe('Warehouse');
+  });
+
+  it('rejects a fields_json that is not JSON, not a list, or an empty list', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withTemplate((t) => { t.fields_json = 'not json{{{'; })))
+      .toThrow(/invalid template in backup: Template fields must be valid JSON\./);
+    expect(() => dst.restoreAll(withTemplate((t) => { t.fields_json = '{"a":1}'; })))
+      .toThrow(/invalid template in backup: Template fields must be a non-empty list\./);
+    expect(() => dst.restoreAll(withTemplate((t) => { t.fields_json = '[]'; })))
+      .toThrow(/invalid template in backup: Template fields must be a non-empty list\./);
+    expect(dst.listBols().length).toBe(0);
+  });
+
+  it('rejects half-shaped fields, duplicate field keys and duplicate template keys', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withTemplate((t) => { t.fields_json = '[{"key":"x"}]'; })))
+      .toThrow(/invalid template in backup: Template field 1: a label is required\./);
+    expect(() => dst.restoreAll(withTemplate((t) => {
+      t.fields_json = '[{"key":"x","label":"X","required":true},{"key":"x","label":"Y","required":false}]';
+    }))).toThrow(/invalid template in backup: Template field keys must be unique\./);
+    const dumpDup = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpDup.templates as Record<string, unknown>[]).push(
+      { ...(dumpDup.templates as Record<string, unknown>[])[0] },
+    );
+    expect(() => dst.restoreAll(dumpDup))
+      .toThrow(/invalid template in backup: Template keys must be unique in the backup\./);
+  });
+
+  it('rejects flag values other than 0 or 1, the text "false" included', () => {
+    const dst = seededStore();
+    expect(() => dst.restoreAll(withTemplate((t) => { t.has_warehouse_checks = 2; })))
+      .toThrow(/invalid template in backup: Template Warehouse checks flag must be 0 or 1\./);
+    expect(() => dst.restoreAll(withTemplate((t) => { t.has_delivery_receipt = 'false'; })))
+      .toThrow(/invalid template in backup: Template Delivery receipt flag must be 0 or 1\./);
+    const w = dst.listTemplates().find((r) => r.key === 'warehouse')!;
+    expect(w.has_warehouse_checks).toBe(1);
+    expect(w.has_delivery_receipt).toBe(0);
+  });
+
+  it('the update route rejects a blank name and a garbage fieldsJson, and a valid patch still applies', () => {
+    const s = seededStore();
+    expect(() => s.updateTemplate('warehouse', { name: '' })).toThrow(/Template name is required\./);
+    expect(() => s.updateTemplate('warehouse', { fieldsJson: 'not json{{{' })).toThrow(/Template fields must be valid JSON\./);
+    expect(s.listTemplates().find((r) => r.key === 'warehouse')!.name).toBe('Warehouse');
+    s.updateTemplate('warehouse', { name: 'Warehouse Plus', hasDeliveryReceipt: true });
+    const w = s.listTemplates().find((r) => r.key === 'warehouse')!;
+    expect(w.name).toBe('Warehouse Plus');
+    expect(w.has_delivery_receipt).toBe(1);
+  });
+
+  it('a backup with other VALID template content still restores and reads back', () => {
+    const dst = new Store(':memory:');
+    const dump = withTemplate((t) => {
+      t.name = 'Warehouse Plus';
+      t.fields_json = JSON.stringify([{ key: 'bolNumber', label: 'BOL #', required: true }]);
+    });
+    dst.restoreAll(dump);
+    const w = dst.listTemplates().find((r) => r.key === 'warehouse')!;
+    expect(w.name).toBe('Warehouse Plus');
+    expect(JSON.parse(w.fields_json as string)).toEqual([{ key: 'bolNumber', label: 'BOL #', required: true }]);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+  });
+});

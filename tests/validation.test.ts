@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateAppSettings, validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateSetupComplete } from '../src/shared/validation';
+import { validateAppSettings, validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateSetupComplete, validateTemplateRecord } from '../src/shared/validation';
 import { validateInvItem } from '../src/shared/inventory';
 import { blankBol, DEFAULT_SETTINGS } from '../src/shared/types';
 
@@ -354,6 +354,60 @@ describe('validateSetupComplete (bay-setup-complete-validation)', () => {
     for (const bad of ['false', 'garbage', 1, 0, null, {}, ['x']]) {
       expect(validateSetupComplete(bad)).toEqual(['Setup complete must be true or false.']);
     }
+  });
+});
+
+describe('validateTemplateRecord (bay-restore-templates-validation)', () => {
+  const FIELDS = JSON.stringify([
+    { key: 'bolNumber', label: 'BOL NUMBER', required: true },
+    { key: 'date', label: 'DATE', required: true },
+  ]);
+  const valid = () => ({
+    key: 'warehouse', name: 'Warehouse', description: 'Default.',
+    fields_json: FIELDS, has_warehouse_checks: 1, has_internal_signatures: 1, has_delivery_receipt: 0,
+  });
+
+  it('accepts a house-shaped template row', () => {
+    expect(validateTemplateRecord(valid())).toEqual([]);
+    expect(validateTemplateRecord({ ...valid(), description: '' })).toEqual([]);
+  });
+
+  it('rejects an unknown key and a blank name', () => {
+    expect(validateTemplateRecord({ ...valid(), key: 'garbage' })).toEqual([
+      'Template key must be one of: warehouse, delivery, standard, return, transfer, pickup, custom.',
+    ]);
+    expect(validateTemplateRecord({ ...valid(), name: '   ' })).toEqual(['Template name is required.']);
+    expect(validateTemplateRecord({ ...valid(), name: 42 })).toEqual(['Template name is required.']);
+    expect(validateTemplateRecord({ ...valid(), description: 123 })).toEqual(['Template description must be text.']);
+  });
+
+  it('rejects fields_json that is not JSON, not a list, or an empty list', () => {
+    expect(validateTemplateRecord({ ...valid(), fields_json: 'not json{{{' })).toEqual(['Template fields must be valid JSON.']);
+    expect(validateTemplateRecord({ ...valid(), fields_json: '{"a":1}' })).toEqual(['Template fields must be a non-empty list.']);
+    expect(validateTemplateRecord({ ...valid(), fields_json: '[]' })).toEqual(['Template fields must be a non-empty list.']);
+    expect(validateTemplateRecord({ ...valid(), fields_json: 42 })).toEqual(['Template fields must be JSON text.']);
+  });
+
+  it('rejects half-shaped fields and duplicate field keys', () => {
+    expect(validateTemplateRecord({ ...valid(), fields_json: '[{"key":"x"}]' })).toEqual([
+      'Template field 1: a label is required.', 'Template field 1: required must be true or false.',
+    ]);
+    expect(validateTemplateRecord({
+      ...valid(),
+      fields_json: '[{"key":"x","label":"X","required":"yes"}]',
+    })).toEqual(['Template field 1: required must be true or false.']);
+    expect(validateTemplateRecord({
+      ...valid(),
+      fields_json: '[{"key":"x","label":"X","required":true},{"key":"x","label":"Y","required":false}]',
+    })).toEqual(['Template field keys must be unique.']);
+  });
+
+  it('rejects flag values other than 0 or 1, the text "false" included', () => {
+    // Probe: 'false' was stored as TEXT in the INTEGER column and
+    // Settings renders any truthy value as "Yes".
+    expect(validateTemplateRecord({ ...valid(), has_warehouse_checks: 2 })).toEqual(['Template Warehouse checks flag must be 0 or 1.']);
+    expect(validateTemplateRecord({ ...valid(), has_delivery_receipt: 'false' })).toEqual(['Template Delivery receipt flag must be 0 or 1.']);
+    expect(validateTemplateRecord({ ...valid(), has_internal_signatures: true })).toEqual(['Template Internal signatures flag must be 0 or 1.']);
   });
 });
 

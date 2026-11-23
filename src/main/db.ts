@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateCatalogRecord, validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateWarehouseDims } from '../shared/validation';
+import { validateAppSettings, validateBol, validateCatalogRecord, validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -541,14 +541,26 @@ export class Store {
   updateTemplate(key: string, patch: { name?: string; description?: string; fieldsJson?: string; hasWarehouseChecks?: boolean; hasInternalSignatures?: boolean; hasDeliveryReceipt?: boolean }) {
     const cur = this.db.prepare(`SELECT * FROM templates WHERE key = ?`).get(key) as Record<string, unknown> | undefined;
     if (!cur) throw new Error(`Template ${key} not found`);
+    // The merged row must pass the same content gate restoreAll applies
+    // (validateTemplateRecord): this route used to store a blank name or
+    // a fieldsJson of 'not json{{{' verbatim — measured against the real
+    // Store (pieza bay-restore-templates-validation).
+    const merged: Record<string, unknown> = {
+      key,
+      name: patch.name ?? cur.name,
+      description: patch.description ?? cur.description,
+      fields_json: patch.fieldsJson ?? cur.fields_json,
+      has_warehouse_checks: patch.hasWarehouseChecks !== undefined ? (patch.hasWarehouseChecks ? 1 : 0) : cur.has_warehouse_checks,
+      has_internal_signatures: patch.hasInternalSignatures !== undefined ? (patch.hasInternalSignatures ? 1 : 0) : cur.has_internal_signatures,
+      has_delivery_receipt: patch.hasDeliveryReceipt !== undefined ? (patch.hasDeliveryReceipt ? 1 : 0) : cur.has_delivery_receipt,
+    };
+    const tplErrors = validateTemplateRecord(merged);
+    if (tplErrors.length) throw new Error(tplErrors.join(' '));
     this.db.prepare(
       `UPDATE templates SET name = ?, description = ?, fields_json = ?, has_warehouse_checks = ?, has_internal_signatures = ?, has_delivery_receipt = ? WHERE key = ?`,
     ).run(
-      patch.name ?? cur.name, patch.description ?? cur.description,
-      patch.fieldsJson ?? cur.fields_json,
-      patch.hasWarehouseChecks !== undefined ? (patch.hasWarehouseChecks ? 1 : 0) : cur.has_warehouse_checks,
-      patch.hasInternalSignatures !== undefined ? (patch.hasInternalSignatures ? 1 : 0) : cur.has_internal_signatures,
-      patch.hasDeliveryReceipt !== undefined ? (patch.hasDeliveryReceipt ? 1 : 0) : cur.has_delivery_receipt,
+      merged.name, merged.description, merged.fields_json,
+      merged.has_warehouse_checks, merged.has_internal_signatures, merged.has_delivery_receipt,
       key,
     );
   }
@@ -1154,6 +1166,30 @@ export class Store {
       boxErrors.push(...validateOptionalPositiveId('Box location id', row.location_id));
       if (boxErrors.length) {
         throw new Error(`Backup rejected: invalid box in backup: ${boxErrors.join(' ')}`);
+      }
+    }
+    // The same bypass existed for TEMPLATES, the one required table the
+    // gates above left whitelist-only: measured against the real Store,
+    // a template with key 'garbage', a blank or whitespace name, a
+    // fields_json of 'not json{{{', a non-list, an empty list, a field
+    // missing its label/required, a 'required' of 'yes', duplicate field
+    // keys, a flag of 2 and a flag stored as the TEXT 'false' (which
+    // Settings reads as truthy, i.e. "Yes") all restored verbatim and
+    // read back verbatim; a duplicated template key fell only to the
+    // raw PRIMARY KEY error inside the transaction. Run
+    // validateTemplateRecord here, BEFORE the transaction opens, and
+    // reject a repeated key with a clear message too, so a rejected
+    // backup leaves the destination untouched.
+    const seenTemplateKeys = new Set<unknown>();
+    for (const row of dump.templates as Record<string, unknown>[]) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      if (seenTemplateKeys.has(row.key)) {
+        throw new Error(`Backup rejected: invalid template in backup: Template keys must be unique in the backup.`);
+      }
+      seenTemplateKeys.add(row.key);
+      const tplErrors = validateTemplateRecord(row);
+      if (tplErrors.length) {
+        throw new Error(`Backup rejected: invalid template in backup: ${tplErrors.join(' ')}`);
       }
     }
     const present = (t: string) => Array.isArray(dump[t]);

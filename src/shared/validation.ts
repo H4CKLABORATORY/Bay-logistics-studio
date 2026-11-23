@@ -410,3 +410,82 @@ export function validateAppSettings(settings: unknown): string[] {
   errors.push(...validateSetupComplete(s.setupComplete));
   return errors;
 }
+
+/** One row of the templates table (restore shape: snake_case columns).
+ *  Templates had NO content validator at all: neither restoreAll nor
+ *  Store.updateTemplate checked a template row beyond the column
+ *  whitelist, so a crafted or corrupt backup — and a crafted
+ *  templates:update patch — stored verbatim an unknown key, a blank
+ *  name, a fields_json that is not JSON / not a list / an empty list /
+ *  a list of half-shaped fields / duplicate field keys, and flag
+ *  values like 2 or the TEXT 'false' (SQLite stores it as text in the
+ *  INTEGER column, and Settings reads any truthy value as "Yes", so a
+ *  template marked NO printed as YES). The rules below are the shape
+ *  the house itself writes: the key is one of BASE_TEMPLATES (the same
+ *  list validateBol checks a BOL's template against), the name is
+ *  non-blank text, the description is text, fields_json parses to a
+ *  non-empty list of {key, label, required} fields with unique keys
+ *  (the TemplateField interface in shared/templates), and each of the
+ *  three flags is exactly 0 or 1. */
+export function validateTemplateRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (typeof rec.key !== 'string' || !BASE_TEMPLATES.some((t) => t.key === rec.key)) {
+    errors.push(`Template key must be one of: ${BASE_TEMPLATES.map((t) => t.key).join(', ')}.`);
+  }
+  if (typeof rec.name !== 'string' || !rec.name.trim()) {
+    errors.push('Template name is required.');
+  }
+  if (rec.description !== undefined && rec.description !== null && typeof rec.description !== 'string') {
+    errors.push('Template description must be text.');
+  }
+  if (typeof rec.fields_json !== 'string') {
+    errors.push('Template fields must be JSON text.');
+  } else {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rec.fields_json);
+    } catch {
+      errors.push('Template fields must be valid JSON.');
+    }
+    if (parsed !== undefined) {
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        errors.push('Template fields must be a non-empty list.');
+      } else {
+        const seen = new Set<string>();
+        parsed.forEach((f, i) => {
+          const n = i + 1;
+          if (!f || typeof f !== 'object' || Array.isArray(f)) {
+            errors.push(`Template field ${n} must be an object.`);
+            return;
+          }
+          const field = f as Record<string, unknown>;
+          if (typeof field.key !== 'string' || !field.key.trim()) {
+            errors.push(`Template field ${n}: a key is required.`);
+          } else if (seen.has(field.key)) {
+            errors.push('Template field keys must be unique.');
+          } else {
+            seen.add(field.key);
+          }
+          if (typeof field.label !== 'string' || !field.label.trim()) {
+            errors.push(`Template field ${n}: a label is required.`);
+          }
+          if (typeof field.required !== 'boolean') {
+            errors.push(`Template field ${n}: required must be true or false.`);
+          }
+        });
+      }
+    }
+  }
+  const FLAGS: [string, string][] = [
+    ['has_warehouse_checks', 'Warehouse checks'],
+    ['has_internal_signatures', 'Internal signatures'],
+    ['has_delivery_receipt', 'Delivery receipt'],
+  ];
+  for (const [col, label] of FLAGS) {
+    const v = rec[col];
+    if (v !== undefined && v !== null && v !== 0 && v !== 1) {
+      errors.push(`Template ${label} flag must be 0 or 1.`);
+    }
+  }
+  return errors;
+}
