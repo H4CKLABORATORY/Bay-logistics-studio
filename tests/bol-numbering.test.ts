@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { allocateBolNumber, formatBolNumber, parseBolNumber, validateNumberingSettings } from '../src/shared/bolNumbering';
+import { allocateBolNumber, allocateNumbering, formatBolNumber, isBolTemplateKey, parseBolNumber, validateNumberingSettings } from '../src/shared/bolNumbering';
+import type { NumberingSettings } from '../src/shared/types';
 
 describe('formatBolNumber', () => {
   it('pads with zeroes to the configured length', () => {
@@ -79,6 +80,75 @@ describe('validateNumberingSettings', () => {
     expect(validateNumberingSettings({ mode: 'global', prefix: 123, nextNumber: 1, padLength: 5 }).length).toBeGreaterThan(0);
     expect(validateNumberingSettings({ nextNumber: 1, padLength: 5 }).length).toBeGreaterThan(0);
     expect(validateNumberingSettings('BOL-')).toEqual(['Numbering settings must be an object.']);
+  });
+});
+
+describe('validateNumberingSettings perTemplateNext', () => {
+  it('accepts an absent map and a valid partial map', () => {
+    expect(validateNumberingSettings({ mode: 'per-template', prefix: 'BOL-', nextNumber: 1, padLength: 5 })).toEqual([]);
+    expect(validateNumberingSettings({ mode: 'per-template', prefix: 'BOL-', nextNumber: 1, padLength: 5, perTemplateNext: { warehouse: 3, custom: 1 } })).toEqual([]);
+    expect(validateNumberingSettings({ mode: 'global', prefix: 'BOL-', nextNumber: 1, padLength: 5, perTemplateNext: {} })).toEqual([]);
+  });
+  it('rejects a non-object map: null, array and text are not absent', () => {
+    // Probe (bay-numbering-per-template-consumer): all three passed
+    // the gate with zero errors and restored verbatim.
+    for (const perTemplateNext of [null, [1, 2], 'x', 7]) {
+      expect(validateNumberingSettings({ mode: 'per-template', prefix: 'BOL-', nextNumber: 1, padLength: 5, perTemplateNext }))
+        .toEqual(['Per-template numbering must be an object.']);
+    }
+  });
+  it('rejects unknown template keys and corrupt counters', () => {
+    expect(validateNumberingSettings({ mode: 'per-template', prefix: 'BOL-', nextNumber: 1, padLength: 5, perTemplateNext: { bogus: 3 } }))
+      .toEqual(['Per-template numbering has an unknown template "bogus".']);
+    for (const v of [2.5, -3, 0, '3', NaN, null]) {
+      expect(validateNumberingSettings({ mode: 'per-template', prefix: 'BOL-', nextNumber: 1, padLength: 5, perTemplateNext: { warehouse: v } }))
+        .toEqual(['Per-template next number for "warehouse" must be a whole number of 1 or more.']);
+    }
+  });
+});
+
+describe('allocateNumbering', () => {
+  const base: NumberingSettings = { mode: 'global', prefix: 'BOL-', nextNumber: 7, padLength: 5 };
+  it('global mode ignores the template and advances only the global counter', () => {
+    const r = allocateNumbering(new Set(), { ...base, perTemplateNext: { warehouse: 100 } }, 'warehouse');
+    expect(r.bolNumber).toBe('BOL-00007');
+    expect(r.numbering.nextNumber).toBe(8);
+    expect(r.numbering.perTemplateNext).toEqual({ warehouse: 100 });
+  });
+  it('per-template mode: separate counters per template, global counter untouched', () => {
+    const used = new Set<string>();
+    const pt: NumberingSettings = { ...base, mode: 'per-template' };
+    const r1 = allocateNumbering(used, pt, 'warehouse');
+    expect(r1.bolNumber).toBe('BOL-00007'); // seed: the global next, first use of the template
+    expect(r1.numbering.nextNumber).toBe(7);
+    expect(r1.numbering.perTemplateNext).toEqual({ warehouse: 8 });
+    used.add(r1.bolNumber);
+    const r2 = allocateNumbering(used, r1.numbering, 'delivery');
+    expect(r2.bolNumber).toBe('BOL-00008'); // delivery seeds at 7 too, but 7 is used: uniqueness is global
+    expect(r2.numbering.perTemplateNext).toEqual({ warehouse: 8, delivery: 9 });
+    used.add(r2.bolNumber);
+    const r3 = allocateNumbering(used, r2.numbering, 'warehouse');
+    expect(r3.bolNumber).toBe('BOL-00009'); // warehouse resumes at its own 8, skips delivery's 8
+    expect(r3.numbering.perTemplateNext?.warehouse).toBe(10);
+    expect(r3.numbering.nextNumber).toBe(7);
+  });
+  it('per-template mode honors a stored counter for the template', () => {
+    const pt: NumberingSettings = { ...base, mode: 'per-template', perTemplateNext: { warehouse: 100 } };
+    const r = allocateNumbering(new Set(), pt, 'warehouse');
+    expect(r.bolNumber).toBe('BOL-00100');
+    expect(r.numbering.perTemplateNext?.warehouse).toBe(101);
+  });
+  it('an unknown or absent template falls back to the global sequence in both modes', () => {
+    for (const t of [undefined, 'bogus', 3, null]) {
+      const r = allocateNumbering(new Set(), { ...base, mode: 'per-template' }, t);
+      expect(r.bolNumber).toBe('BOL-00007');
+      expect(r.numbering.nextNumber).toBe(8);
+      expect(r.numbering.perTemplateNext).toBeUndefined();
+    }
+  });
+  it('isBolTemplateKey knows the closed set', () => {
+    for (const k of ['warehouse', 'delivery', 'standard', 'return', 'transfer', 'pickup', 'custom']) expect(isBolTemplateKey(k)).toBe(true);
+    for (const k of ['bogus', '', 'WAREHOUSE', 3, null, undefined]) expect(isBolTemplateKey(k)).toBe(false);
   });
 });
 

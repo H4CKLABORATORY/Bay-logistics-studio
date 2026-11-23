@@ -5,7 +5,7 @@ import { BrowserWindow, dialog, ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AppSettings, BolDocument, CatalogKind, InvItem, InvLocation, Warehouse } from '../shared/types';
-import { allocateBolNumber } from '../shared/bolNumbering';
+import { allocateNumbering } from '../shared/bolNumbering';
 import { validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateNumberingSettings, validateOptionalPositiveId, validatePrintSettings, validateSetupComplete, validateWarehouseDims } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 import { sanitizeIpcError } from '../shared/errors';
@@ -115,12 +115,13 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
     const bol = store.getBol(Number(id));
     return bol ? ok(bol) : fail(`BOL id ${id} not found`);
   });
-  handle('bol:next-number', () => {
+  handle('bol:next-number', (_e, template?: unknown) => {
+    // Per-template mode (pieza bay-numbering-per-template-consumer):
+    // the form passes the new BOL's template; allocateNumbering
+    // applies the mode and saves back whichever counter advanced.
     const settings = store.getSettings();
-    const { bolNumber, nextNumber } = allocateBolNumber(
-      store.usedBolNumbers(), settings.numbering.prefix, settings.numbering.nextNumber, settings.numbering.padLength,
-    );
-    settings.numbering.nextNumber = nextNumber;
+    const { bolNumber, numbering } = allocateNumbering(store.usedBolNumbers(), settings.numbering, template);
+    settings.numbering = numbering;
     store.saveSettings(settings);
     return ok(bolNumber);
   });
@@ -153,10 +154,11 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
   handle('bol:duplicate', (_e, id: number) => {
     try {
       const settings = store.getSettings();
-      const { bolNumber, nextNumber } = allocateBolNumber(
-        store.usedBolNumbers(), settings.numbering.prefix, settings.numbering.nextNumber, settings.numbering.padLength,
-      );
-      settings.numbering.nextNumber = nextNumber;
+      // A duplicate keeps the source BOL's template, so in
+      // per-template mode it draws from that template's sequence.
+      const source = store.getBol(Number(id));
+      const { bolNumber, numbering } = allocateNumbering(store.usedBolNumbers(), settings.numbering, source?.template);
+      settings.numbering = numbering;
       store.saveSettings(settings);
       return ok(store.duplicateBol(Number(id), bolNumber, getSessionUser()?.username ?? ''));
     } catch (err) {

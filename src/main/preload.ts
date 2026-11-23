@@ -14,7 +14,7 @@ const api = {
   settingsSet: (s: unknown) => ipcRenderer.invoke('settings:set', s),
   bolList: (search = '') => ipcRenderer.invoke('bol:list', search),
   bolGet: (id: number) => ipcRenderer.invoke('bol:get', id),
-  bolNextNumber: () => ipcRenderer.invoke('bol:next-number'),
+  bolNextNumber: (template?: string) => ipcRenderer.invoke('bol:next-number', template),
   bolCreate: (doc: unknown) => ipcRenderer.invoke('bol:create', doc),
   bolUpdate: (id: number, doc: unknown) => ipcRenderer.invoke('bol:update', id, doc),
   bolDelete: (id: number) => ipcRenderer.invoke('bol:delete', id),

@@ -42,7 +42,7 @@ export default function BolForm({
   useEffect(() => {
     if (!bolId) {
       // New BOL: allocate the next consecutive number (reserves it in settings).
-      api.bolNextNumber()
+      api.bolNextNumber(template)
         .then((n) => setDoc((d) => ({ ...d, bolNumber: n })))
         .catch((e) => setError(e instanceof Error ? e.message : String(e)));
       return;

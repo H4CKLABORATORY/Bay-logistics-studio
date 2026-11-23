@@ -30,7 +30,7 @@ export const api = {
   settingsSet: (s: AppSettings) => unwrap<boolean>(window.api.settingsSet(s)),
   bolList: (search = '') => unwrap<BolDocument[]>(window.api.bolList(search)),
   bolGet: (id: number) => unwrap<BolDocument>(window.api.bolGet(id)),
-  bolNextNumber: () => unwrap<string>(window.api.bolNextNumber()),
+  bolNextNumber: (template?: string) => unwrap<string>(window.api.bolNextNumber(template)),
   bolCreate: (doc: BolDocument) => unwrap<BolDocument>(window.api.bolCreate(doc)),
   bolUpdate: (id: number, doc: BolDocument) => unwrap<BolDocument>(window.api.bolUpdate(id, doc)),
   bolDelete: (id: number) => unwrap<boolean>(window.api.bolDelete(id)),

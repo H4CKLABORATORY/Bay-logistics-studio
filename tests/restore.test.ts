@@ -136,6 +136,20 @@ describe('restoreAll settings gate (bay-restore-settings-validation)', () => {
     expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
   });
 
+  it('rejects corrupt per-template numbering counters that settings:set would never accept', () => {
+    const dst = seededStore();
+    const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => {
+      s.numbering = { ...(s.numbering as Record<string, unknown>), mode: 'per-template', perTemplateNext: { warehouse: 2.5, bogus: 'x' } };
+    });
+    expect(() => dst.restoreAll(dump)).toThrow(/invalid settings in backup: Per-template next number for "warehouse" must be a whole number of 1 or more\./);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+    const dumpKey = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => {
+      s.numbering = { ...(s.numbering as Record<string, unknown>), mode: 'per-template', perTemplateNext: { bogus: 3 } };
+    });
+    expect(() => dst.restoreAll(dumpKey)).toThrow(/invalid settings in backup: Per-template numbering has an unknown template "bogus"\./);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+  });
+
   it('rejects a non-boolean setupComplete that settings:set would never accept', () => {
     const dst = seededStore();
     const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => { s.setupComplete = 'false'; });
