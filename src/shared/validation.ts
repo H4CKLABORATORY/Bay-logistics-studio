@@ -317,3 +317,40 @@ export function validateBackupsSettings(backups: unknown): string[] {
   }
   return errors;
 }
+
+/** The three display scalars of AppSettings — units, dateFormat, theme —
+ *  are the last settings fields settings:set stored verbatim. Each one
+ *  is a closed choice in the renderer (Settings / SetupWizard selects
+ *  offer exactly imperial|metric, YYYY-MM-DD|MM/DD/YYYY|DD/MM/YYYY and
+ *  light|dark), and a stored value outside the set degrades every
+ *  consumer silently (probe measured 8/8 against the real Store): the
+ *  selects render BLANK so the user cannot see what is set, a garbage
+ *  theme is written verbatim into the data-theme attribute App.tsx sets
+ *  on the document element ('garbage', or '[object Object]' for an
+ *  object value, matching no CSS rule), and the theme toggle's first
+ *  click becomes a no-op that sets 'light' while offering 'Dark mode'.
+ *  An ABSENT field is valid: getSettings falls back to the default. A
+ *  present field must be exactly one of the renderer's own options. */
+export function validateDisplaySettings(settings: unknown): string[] {
+  if (settings === undefined) return [];
+  if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) {
+    return ['Display settings must be an object.'];
+  }
+  const s = settings as { units?: unknown; dateFormat?: unknown; theme?: unknown };
+  const errors: string[] = [];
+  if (s.units !== undefined && s.units !== 'imperial' && s.units !== 'metric') {
+    errors.push('Units must be imperial or metric.');
+  }
+  if (
+    s.dateFormat !== undefined &&
+    s.dateFormat !== 'YYYY-MM-DD' &&
+    s.dateFormat !== 'MM/DD/YYYY' &&
+    s.dateFormat !== 'DD/MM/YYYY'
+  ) {
+    errors.push('Date format must be one of: YYYY-MM-DD, MM/DD/YYYY, DD/MM/YYYY.');
+  }
+  if (s.theme !== undefined && s.theme !== 'light' && s.theme !== 'dark') {
+    errors.push('Theme must be light or dark.');
+  }
+  return errors;
+}

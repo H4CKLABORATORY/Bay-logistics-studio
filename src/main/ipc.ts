@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AppSettings, BolDocument, CatalogKind, InvItem, InvLocation, Warehouse } from '../shared/types';
 import { allocateBolNumber } from '../shared/bolNumbering';
-import { validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateNumberingSettings, validateOptionalPositiveId, validatePrintSettings, validateWarehouseDims } from '../shared/validation';
+import { validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateNumberingSettings, validateOptionalPositiveId, validatePrintSettings, validateWarehouseDims } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 import { sanitizeIpcError } from '../shared/errors';
 import { generateBolPdf } from '../shared/pdf';
@@ -98,6 +98,8 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
     if (companyErrors.length) return fail(companyErrors.join(' '));
     const backupsErrors = validateBackupsSettings((settings as AppSettings).backups);
     if (backupsErrors.length) return fail(backupsErrors.join(' '));
+    const displayErrors = validateDisplaySettings(settings as AppSettings);
+    if (displayErrors.length) return fail(displayErrors.join(' '));
     try {
       store.saveSettings(settings);
       return ok(true);

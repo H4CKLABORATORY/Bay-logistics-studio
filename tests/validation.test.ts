@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings } from '../src/shared/validation';
+import { validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings } from '../src/shared/validation';
 import { validateInvItem } from '../src/shared/inventory';
 import { blankBol, DEFAULT_SETTINGS } from '../src/shared/types';
 
@@ -302,5 +302,40 @@ describe('validateBackupsSettings', () => {
     for (const intervalDays of [-500, 0, 91, 99999, 2.5, NaN]) {
       expect(validateBackupsSettings({ autoBackup: true, intervalDays }).length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('validateDisplaySettings', () => {
+  it('accepts the defaults, an absent field set and an absent object', () => {
+    expect(validateDisplaySettings(DEFAULT_SETTINGS)).toEqual([]);
+    expect(validateDisplaySettings({})).toEqual([]);
+    expect(validateDisplaySettings(undefined)).toEqual([]);
+  });
+  it('accepts every option the renderer itself offers', () => {
+    for (const units of ['imperial', 'metric']) {
+      expect(validateDisplaySettings({ units })).toEqual([]);
+    }
+    for (const dateFormat of ['YYYY-MM-DD', 'MM/DD/YYYY', 'DD/MM/YYYY']) {
+      expect(validateDisplaySettings({ dateFormat })).toEqual([]);
+    }
+    for (const theme of ['light', 'dark']) {
+      expect(validateDisplaySettings({ theme })).toEqual([]);
+    }
+  });
+  it('rejects values outside the renderer sets — the ones the probe measured stored verbatim', () => {
+    expect(validateDisplaySettings({ units: 'garbage' })).toEqual(['Units must be imperial or metric.']);
+    expect(validateDisplaySettings({ dateFormat: 'XX-XX-XX' })).toEqual([
+      'Date format must be one of: YYYY-MM-DD, MM/DD/YYYY, DD/MM/YYYY.',
+    ]);
+    expect(validateDisplaySettings({ theme: 'garbage' })).toEqual(['Theme must be light or dark.']);
+  });
+  it('rejects non-text types for every field, null included', () => {
+    for (const bad of [123, null, true, { dark: true }, ['dark']]) {
+      expect(validateDisplaySettings({ units: bad }).length).toBeGreaterThan(0);
+      expect(validateDisplaySettings({ dateFormat: bad }).length).toBeGreaterThan(0);
+      expect(validateDisplaySettings({ theme: bad }).length).toBeGreaterThan(0);
+    }
+    expect(validateDisplaySettings('garbage')).toEqual(['Display settings must be an object.']);
+    expect(validateDisplaySettings(null)).toEqual(['Display settings must be an object.']);
   });
 });
