@@ -489,3 +489,47 @@ export function validateTemplateRecord(rec: Record<string, unknown>): string[] {
   }
   return errors;
 }
+
+/** One inv_stock row of a backup, checked by the restore gate
+ *  (bay-restore-stock-validation). Until now a stock row had NO
+ *  validator anywhere: recordMovement builds stock only from a
+ *  validated movement (whole quantity > 0 through applyStock, which
+ *  refuses to take a row below 0), so the shape the house writes is
+ *  positive-integer item/location ids, the 0 sentinel (or a positive
+ *  integer) for pallet/box, and a whole quantity of 0 or more (a row
+ *  emptied by an exit stays at 0). A crafted or corrupt backup broke
+ *  every part of that shape — measured against the real Store: a
+ *  quantity of 2.5 and the TEXT 'garbage' restored verbatim (the
+ *  schema CHECK passes for text, which sorts above numbers in
+ *  SQLite), a pallet_id of -1 and of 2.5 and a box_id of 'garbage'
+ *  restored verbatim (those two columns have no foreign key at all),
+ *  while a quantity of -5, an item_id of -3 or 2.5, a location_id of
+ *  'garbage' and a duplicated (item, location, pallet, box) tuple
+ *  were stopped only by raw CHECK / FOREIGN KEY / UNIQUE errors
+ *  inside the transaction. Absent quantity/pallet/box stay valid:
+ *  the restore insert binds only present columns, so they fall to
+ *  the schema defaults (0). Existence of a positive pallet/box id is
+ *  NOT checked — no house route checks it either (applyStock stores
+ *  the ids a movement carries); this gate fixes the SHAPE only. */
+export function validateStockRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (!Number.isInteger(rec.item_id) || (rec.item_id as number) <= 0) {
+    errors.push('Stock item id must be a positive integer.');
+  }
+  if (!Number.isInteger(rec.location_id) || (rec.location_id as number) <= 0) {
+    errors.push('Stock location id must be a positive integer.');
+  }
+  if (rec.quantity !== undefined && rec.quantity !== null
+    && (!Number.isInteger(rec.quantity) || (rec.quantity as number) < 0)) {
+    errors.push('Stock quantity must be a whole number of 0 or more.');
+  }
+  if (rec.pallet_id !== undefined && rec.pallet_id !== null
+    && (!Number.isInteger(rec.pallet_id) || (rec.pallet_id as number) < 0)) {
+    errors.push('Stock pallet id must be a whole number of 0 or more when given.');
+  }
+  if (rec.box_id !== undefined && rec.box_id !== null
+    && (!Number.isInteger(rec.box_id) || (rec.box_id as number) < 0)) {
+    errors.push('Stock box id must be a whole number of 0 or more when given.');
+  }
+  return errors;
+}

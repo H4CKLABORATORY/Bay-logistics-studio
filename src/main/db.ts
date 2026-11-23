@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateCatalogRecord, validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
+import { validateAppSettings, validateBol, validateCatalogRecord, validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -1087,10 +1087,10 @@ export class Store {
     // opens, mapping each row snake_case -> the validator's input shape
     // exactly as the BOL gate above maps its rows. Inventory tables are
     // OPTIONAL in a backup (pre-Phase-4 dumps omit them), so an absent
-    // table is skipped, never rejected. inv_stock and inv_history stay
-    // whitelist-only, declared: no create-route validator exists for a
-    // stock row (its quantity is bounded by the schema CHECK) and
-    // history rows are free-text audit records.
+    // table is skipped, never rejected. inv_history stays
+    // whitelist-only, declared: history rows are free-text audit
+    // records. inv_stock gets its own gate further below
+    // (bay-restore-stock-validation).
     const invRows = (t: string): Record<string, unknown>[] =>
       (Array.isArray(dump[t]) ? (dump[t] as Record<string, unknown>[]) : []);
     for (const row of invRows('warehouses')) {
@@ -1166,6 +1166,31 @@ export class Store {
       boxErrors.push(...validateOptionalPositiveId('Box location id', row.location_id));
       if (boxErrors.length) {
         throw new Error(`Backup rejected: invalid box in backup: ${boxErrors.join(' ')}`);
+      }
+    }
+    // The same bypass existed for inv_stock, the one inventory table
+    // the gates above left whitelist-only: measured against the real
+    // Store, a quantity of 2.5 and the TEXT 'garbage', a pallet_id of
+    // -1 and of 2.5 and a box_id of 'garbage' all restored verbatim
+    // and read back verbatim (the quantity CHECK passes for text and
+    // the pallet/box columns have no foreign key), while a quantity
+    // of -5, an item_id of -3 or 2.5, a location_id of 'garbage' and
+    // a duplicated stock tuple fell only to raw CHECK / FOREIGN KEY /
+    // UNIQUE errors inside the transaction. Run validateStockRecord
+    // here, BEFORE the transaction opens, and reject a repeated
+    // (item, location, pallet, box) tuple with a clear message too,
+    // so a rejected backup leaves the destination untouched.
+    const seenStockKeys = new Set<string>();
+    for (const row of invRows('inv_stock')) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const stockKey = JSON.stringify([row.item_id, row.location_id, row.pallet_id ?? 0, row.box_id ?? 0]);
+      if (seenStockKeys.has(stockKey)) {
+        throw new Error('Backup rejected: invalid stock row in backup: Stock rows must be unique per item/location/pallet/box.');
+      }
+      seenStockKeys.add(stockKey);
+      const stockErrors = validateStockRecord(row);
+      if (stockErrors.length) {
+        throw new Error(`Backup rejected: invalid stock row in backup: ${stockErrors.join(' ')}`);
       }
     }
     // The same bypass existed for TEMPLATES, the one required table the

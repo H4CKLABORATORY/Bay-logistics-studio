@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateAppSettings, validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateSetupComplete, validateTemplateRecord } from '../src/shared/validation';
+import { validateAppSettings, validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateSetupComplete, validateStockRecord, validateTemplateRecord } from '../src/shared/validation';
 import { validateInvItem } from '../src/shared/inventory';
 import { blankBol, DEFAULT_SETTINGS } from '../src/shared/types';
 
@@ -429,5 +429,41 @@ describe('validateAppSettings (aggregate gate for the restore path)', () => {
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, numbering: null })).toEqual(['Numbering settings must be an object.']);
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, company: { ...DEFAULT_SETTINGS.company, name: 123 } })).toEqual(['Company name must be text.']);
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, setupComplete: 'false' })).toEqual(['Setup complete must be true or false.']);
+  });
+});
+
+describe('validateStockRecord (bay-restore-stock-validation)', () => {
+  const valid = (): Record<string, unknown> => ({
+    item_id: 1, location_id: 2, pallet_id: 0, box_id: 0, quantity: 4,
+  });
+
+  it('accepts the shape the house writes, 0 quantity and absent optional columns included', () => {
+    expect(validateStockRecord(valid())).toEqual([]);
+    expect(validateStockRecord({ ...valid(), quantity: 0 })).toEqual([]);
+    expect(validateStockRecord({ item_id: 1, location_id: 2 })).toEqual([]);
+    expect(validateStockRecord({ ...valid(), pallet_id: 7, box_id: 9 })).toEqual([]);
+  });
+
+  it('rejects item/location ids that are not positive integers', () => {
+    expect(validateStockRecord({ ...valid(), item_id: -3 })).toEqual(['Stock item id must be a positive integer.']);
+    expect(validateStockRecord({ ...valid(), item_id: 2.5 })).toEqual(['Stock item id must be a positive integer.']);
+    expect(validateStockRecord({ ...valid(), location_id: 'garbage' })).toEqual(['Stock location id must be a positive integer.']);
+    expect(validateStockRecord({ ...valid(), location_id: 0 })).toEqual(['Stock location id must be a positive integer.']);
+  });
+
+  it('rejects a quantity that is not a whole number of 0 or more, the text case included', () => {
+    // Probe: 2.5 and the TEXT 'garbage' restored verbatim — the schema
+    // CHECK (quantity >= 0) passes for text, which sorts above numbers.
+    expect(validateStockRecord({ ...valid(), quantity: 2.5 })).toEqual(['Stock quantity must be a whole number of 0 or more.']);
+    expect(validateStockRecord({ ...valid(), quantity: 'garbage' })).toEqual(['Stock quantity must be a whole number of 0 or more.']);
+    expect(validateStockRecord({ ...valid(), quantity: -5 })).toEqual(['Stock quantity must be a whole number of 0 or more.']);
+  });
+
+  it('rejects pallet/box ids below the 0 sentinel or fractional, and text', () => {
+    // Probe: pallet_id -1 and 2.5 and box_id 'garbage' restored
+    // verbatim — those columns have no foreign key at all.
+    expect(validateStockRecord({ ...valid(), pallet_id: -1 })).toEqual(['Stock pallet id must be a whole number of 0 or more when given.']);
+    expect(validateStockRecord({ ...valid(), pallet_id: 2.5 })).toEqual(['Stock pallet id must be a whole number of 0 or more when given.']);
+    expect(validateStockRecord({ ...valid(), box_id: 'garbage' })).toEqual(['Stock box id must be a whole number of 0 or more when given.']);
   });
 });

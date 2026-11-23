@@ -410,3 +410,78 @@ describe('restoreAll templates gate (bay-restore-templates-validation)', () => {
     expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
   });
 });
+
+describe('restoreAll stock gate (bay-restore-stock-validation)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    const item = src.createInvItem({ sku: 'RT-8', name: 'Round Trip 8', description: '', unit: '', weight: '', customer: '', project: '' });
+    const loc = src.listLocations()[0];
+    src.recordMovement({ type: 'entry', itemId: item.id!, quantity: 4, toLocationId: loc.id! });
+    return src;
+  }
+
+  function withStock(mutate: (rows: Record<string, unknown>[]) => void): Record<string, unknown> {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    mutate(dump.inv_stock as Record<string, unknown>[]);
+    return dump;
+  }
+
+  it('rejects a fractional and a text quantity and leaves the destination untouched', () => {
+    const dst = seededStore();
+    expect(() => dst.restoreAll(withStock((rows) => { rows[0].quantity = 2.5; })))
+      .toThrow(/invalid stock row in backup: Stock quantity must be a whole number of 0 or more\./);
+    expect(() => dst.restoreAll(withStock((rows) => { rows[0].quantity = 'garbage'; })))
+      .toThrow(/invalid stock row in backup: Stock quantity must be a whole number of 0 or more\./);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+    const rows = (dst.dumpAll() as Record<string, unknown>).inv_stock as Record<string, unknown>[];
+    expect(rows[0].quantity).toBe(4);
+  });
+
+  it('rejects a negative quantity with the gate message, not the raw CHECK error', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withStock((rows) => { rows[0].quantity = -5; })))
+      .toThrow(/invalid stock row in backup: Stock quantity must be a whole number of 0 or more\./);
+    expect(dst.listBols().length).toBe(0);
+  });
+
+  it('rejects pallet/box ids below the 0 sentinel, fractional and text', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withStock((rows) => { rows[0].pallet_id = -1; })))
+      .toThrow(/invalid stock row in backup: Stock pallet id must be a whole number of 0 or more when given\./);
+    expect(() => dst.restoreAll(withStock((rows) => { rows[0].pallet_id = 2.5; })))
+      .toThrow(/invalid stock row in backup: Stock pallet id must be a whole number of 0 or more when given\./);
+    expect(() => dst.restoreAll(withStock((rows) => { rows[0].box_id = 'garbage'; })))
+      .toThrow(/invalid stock row in backup: Stock box id must be a whole number of 0 or more when given\./);
+  });
+
+  it('rejects bad item/location ids with the gate message, not the raw FK error', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withStock((rows) => { rows[0].item_id = -3; })))
+      .toThrow(/invalid stock row in backup: Stock item id must be a positive integer\./);
+    expect(() => dst.restoreAll(withStock((rows) => { rows[0].item_id = 2.5; })))
+      .toThrow(/invalid stock row in backup: Stock item id must be a positive integer\./);
+    expect(() => dst.restoreAll(withStock((rows) => { rows[0].location_id = 'garbage'; })))
+      .toThrow(/invalid stock row in backup: Stock location id must be a positive integer\./);
+  });
+
+  it('rejects a duplicated stock tuple with a clear message, not the raw UNIQUE error', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withStock((rows) => { rows.push({ ...rows[0], id: 99 }); })))
+      .toThrow(/invalid stock row in backup: Stock rows must be unique per item\/location\/pallet\/box\./);
+    expect(dst.listBols().length).toBe(0);
+  });
+
+  it('a backup with other VALID stock content still restores and reads back', () => {
+    const dst = new Store(':memory:');
+    dst.restoreAll(withStock((rows) => { rows[0].quantity = 7; }));
+    const rows = (dst.dumpAll() as Record<string, unknown>).inv_stock as Record<string, unknown>[];
+    expect(rows[0].quantity).toBe(7);
+    expect(dst.getStockQty(rows[0].item_id as number, rows[0].location_id as number)).toBe(7);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+  });
+});
