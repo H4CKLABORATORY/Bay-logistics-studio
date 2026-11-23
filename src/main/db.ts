@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateCatalogRecord, validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
+import { validateAppSettings, validateBol, validateBolHistoryRecord, validateCatalogRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -1087,10 +1087,9 @@ export class Store {
     // opens, mapping each row snake_case -> the validator's input shape
     // exactly as the BOL gate above maps its rows. Inventory tables are
     // OPTIONAL in a backup (pre-Phase-4 dumps omit them), so an absent
-    // table is skipped, never rejected. inv_history stays
-    // whitelist-only, declared: history rows are free-text audit
-    // records. inv_stock gets its own gate further below
-    // (bay-restore-stock-validation).
+    // table is skipped, never rejected. inv_history and inv_stock
+    // get their own gates further below
+    // (bay-restore-history-validation / bay-restore-stock-validation).
     const invRows = (t: string): Record<string, unknown>[] =>
       (Array.isArray(dump[t]) ? (dump[t] as Record<string, unknown>[]) : []);
     for (const row of invRows('warehouses')) {
@@ -1215,6 +1214,35 @@ export class Store {
       const tplErrors = validateTemplateRecord(row);
       if (tplErrors.length) {
         throw new Error(`Backup rejected: invalid template in backup: ${tplErrors.join(' ')}`);
+      }
+    }
+    // The same bypass existed for the two HISTORY tables, the last
+    // tables restoreAll left whitelist-only: measured against the
+    // real Store, a bol_history row with bol_id 2.5 / -3 / 'garbage',
+    // a blank bol_number or action, and numeric text fields (stored
+    // by SQLite TEXT affinity as '123.0'), and an inv_history row
+    // with a blank entity_type, an entity_id of 2.5 / -3 / 'garbage'
+    // or a blank action, all restored verbatim and read back
+    // verbatim through listHistory / listInvHistory and the
+    // dashboard recent-activity feed; null key fields fell only to
+    // raw NOT NULL errors inside the transaction. Run
+    // validateBolHistoryRecord / validateInvHistoryRecord here,
+    // BEFORE the transaction opens, so a rejected backup leaves the
+    // destination untouched. bol_history is a required table;
+    // inv_history is optional (pre-Phase-4 dumps omit it), so an
+    // absent inv_history is skipped, never rejected.
+    for (const row of dump.bol_history as Record<string, unknown>[]) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const bolHistErrors = validateBolHistoryRecord(row);
+      if (bolHistErrors.length) {
+        throw new Error(`Backup rejected: invalid BOL history row in backup: ${bolHistErrors.join(' ')}`);
+      }
+    }
+    for (const row of invRows('inv_history')) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const invHistErrors = validateInvHistoryRecord(row);
+      if (invHistErrors.length) {
+        throw new Error(`Backup rejected: invalid inventory history row in backup: ${invHistErrors.join(' ')}`);
       }
     }
     const present = (t: string) => Array.isArray(dump[t]);

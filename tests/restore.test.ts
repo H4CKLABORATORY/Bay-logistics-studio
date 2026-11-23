@@ -485,3 +485,87 @@ describe('restoreAll stock gate (bay-restore-stock-validation)', () => {
     expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
   });
 });
+
+describe('restoreAll history gate (bay-restore-history-validation)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    const item = src.createInvItem({ sku: 'RT-8', name: 'Round Trip 8', description: '', unit: '', weight: '', customer: '', project: '' });
+    const loc = src.listLocations()[0];
+    src.recordMovement({ type: 'entry', itemId: item.id!, quantity: 4, toLocationId: loc.id! });
+    return src;
+  }
+
+  function withHistory(table: string, mutate: (rows: Record<string, unknown>[]) => void): Record<string, unknown> {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    mutate(dump[table] as Record<string, unknown>[]);
+    return dump;
+  }
+
+  it('rejects BOL history ids that are not positive integers and leaves the destination untouched', () => {
+    const dst = seededStore();
+    expect(() => dst.restoreAll(withHistory('bol_history', (rows) => { rows[0].bol_id = 2.5; })))
+      .toThrow(/invalid BOL history row in backup: BOL history bol id must be a positive integer\./);
+    expect(() => dst.restoreAll(withHistory('bol_history', (rows) => { rows[0].bol_id = -3; })))
+      .toThrow(/invalid BOL history row in backup: BOL history bol id must be a positive integer\./);
+    expect(() => dst.restoreAll(withHistory('bol_history', (rows) => { rows[0].bol_id = 'garbage'; })))
+      .toThrow(/invalid BOL history row in backup: BOL history bol id must be a positive integer\./);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+    expect(dst.listHistory()).toHaveLength(1);
+    expect(dst.listHistory()[0].bolId).toBe(1);
+  });
+
+  it('rejects a blank BOL number or action, and a null BOL number with the gate message, not the raw NOT NULL error', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withHistory('bol_history', (rows) => { rows[0].bol_number = ''; })))
+      .toThrow(/invalid BOL history row in backup: BOL history BOL number is required\./);
+    expect(() => dst.restoreAll(withHistory('bol_history', (rows) => { rows[0].bol_number = null; })))
+      .toThrow(/invalid BOL history row in backup: BOL history BOL number is required\./);
+    expect(() => dst.restoreAll(withHistory('bol_history', (rows) => { rows[0].action = ''; })))
+      .toThrow(/invalid BOL history row in backup: BOL history action is required\./);
+    expect(dst.listBols().length).toBe(0);
+  });
+
+  it('rejects inventory history entity ids that are not positive integers', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withHistory('inv_history', (rows) => { rows[0].entity_id = 2.5; })))
+      .toThrow(/invalid inventory history row in backup: Inventory history entity id must be a positive integer\./);
+    expect(() => dst.restoreAll(withHistory('inv_history', (rows) => { rows[0].entity_id = -3; })))
+      .toThrow(/invalid inventory history row in backup: Inventory history entity id must be a positive integer\./);
+    expect(() => dst.restoreAll(withHistory('inv_history', (rows) => { rows[0].entity_id = 'garbage'; })))
+      .toThrow(/invalid inventory history row in backup: Inventory history entity id must be a positive integer\./);
+    expect(() => dst.restoreAll(withHistory('inv_history', (rows) => { rows[0].entity_id = null; })))
+      .toThrow(/invalid inventory history row in backup: Inventory history entity id must be a positive integer\./);
+  });
+
+  it('rejects a blank inventory entity type or action', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withHistory('inv_history', (rows) => { rows[0].entity_type = ''; })))
+      .toThrow(/invalid inventory history row in backup: Inventory history entity type is required\./);
+    expect(() => dst.restoreAll(withHistory('inv_history', (rows) => { rows[0].action = ''; })))
+      .toThrow(/invalid inventory history row in backup: Inventory history action is required\./);
+  });
+
+  it('rejects non-text detail in either history table', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withHistory('bol_history', (rows) => { rows[0].detail = 123; })))
+      .toThrow(/invalid BOL history row in backup: BOL history detail must be text\./);
+    expect(() => dst.restoreAll(withHistory('inv_history', (rows) => { rows[0].detail = 123; })))
+      .toThrow(/invalid inventory history row in backup: Inventory history detail must be text\./);
+  });
+
+  it('a backup with other VALID history content still restores and reads back', () => {
+    const dst = new Store(':memory:');
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    (dump.bol_history as Record<string, unknown>[])[0].detail = 'Restored audit note.';
+    (dump.inv_history as Record<string, unknown>[])[0].detail = 'Restored movement note.';
+    dst.restoreAll(dump);
+    expect(dst.listHistory()[0].detail).toBe('Restored audit note.');
+    expect(dst.listInvHistory()[0].detail).toBe('Restored movement note.');
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+  });
+});

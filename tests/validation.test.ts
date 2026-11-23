@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateAppSettings, validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateSetupComplete, validateStockRecord, validateTemplateRecord } from '../src/shared/validation';
+import { validateAppSettings, validateBackupsSettings, validateBol, validateBolHistoryRecord, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateInvHistoryRecord, validateSetupComplete, validateStockRecord, validateTemplateRecord } from '../src/shared/validation';
 import { validateInvItem } from '../src/shared/inventory';
 import { blankBol, DEFAULT_SETTINGS } from '../src/shared/types';
 
@@ -465,5 +465,73 @@ describe('validateStockRecord (bay-restore-stock-validation)', () => {
     expect(validateStockRecord({ ...valid(), pallet_id: -1 })).toEqual(['Stock pallet id must be a whole number of 0 or more when given.']);
     expect(validateStockRecord({ ...valid(), pallet_id: 2.5 })).toEqual(['Stock pallet id must be a whole number of 0 or more when given.']);
     expect(validateStockRecord({ ...valid(), box_id: 'garbage' })).toEqual(['Stock box id must be a whole number of 0 or more when given.']);
+  });
+});
+
+describe('validateBolHistoryRecord (bay-restore-history-validation)', () => {
+  const valid = (): Record<string, unknown> => ({
+    bol_id: 3, bol_number: 'BOL-00091', action: 'created',
+    detail: 'BOL BOL-00091 created (warehouse).', username: 'ana',
+  });
+
+  it('accepts the shape the house writes, absent detail/username included', () => {
+    expect(validateBolHistoryRecord(valid())).toEqual([]);
+    expect(validateBolHistoryRecord({ bol_id: 1, bol_number: 'BOL-1', action: 'deleted' })).toEqual([]);
+  });
+
+  it('rejects a bol id that is not a positive integer', () => {
+    // Probe: 2.5, -3 and the TEXT 'garbage' all restored verbatim.
+    expect(validateBolHistoryRecord({ ...valid(), bol_id: 2.5 })).toEqual(['BOL history bol id must be a positive integer.']);
+    expect(validateBolHistoryRecord({ ...valid(), bol_id: -3 })).toEqual(['BOL history bol id must be a positive integer.']);
+    expect(validateBolHistoryRecord({ ...valid(), bol_id: 'garbage' })).toEqual(['BOL history bol id must be a positive integer.']);
+  });
+
+  it('rejects a blank or non-text BOL number and action, null included', () => {
+    // Probe: blank/whitespace restored verbatim; a number was stored
+    // as the text '123.0'; null fell only to the raw NOT NULL error.
+    expect(validateBolHistoryRecord({ ...valid(), bol_number: '' })).toEqual(['BOL history BOL number is required.']);
+    expect(validateBolHistoryRecord({ ...valid(), bol_number: '   ' })).toEqual(['BOL history BOL number is required.']);
+    expect(validateBolHistoryRecord({ ...valid(), bol_number: 123 })).toEqual(['BOL history BOL number is required.']);
+    expect(validateBolHistoryRecord({ ...valid(), bol_number: null })).toEqual(['BOL history BOL number is required.']);
+    expect(validateBolHistoryRecord({ ...valid(), action: '' })).toEqual(['BOL history action is required.']);
+    expect(validateBolHistoryRecord({ ...valid(), action: null })).toEqual(['BOL history action is required.']);
+  });
+
+  it('rejects non-text detail/username when given', () => {
+    expect(validateBolHistoryRecord({ ...valid(), detail: 123 })).toEqual(['BOL history detail must be text.']);
+    expect(validateBolHistoryRecord({ ...valid(), username: 123 })).toEqual(['BOL history username must be text.']);
+  });
+});
+
+describe('validateInvHistoryRecord (bay-restore-history-validation)', () => {
+  const valid = (): Record<string, unknown> => ({
+    entity_type: 'movement', entity_id: 3, action: 'entry',
+    detail: 'entry 4 x RT-8 (Round Trip 8) to location 1', username: 'ana',
+  });
+
+  it('accepts the shape the house writes, absent detail/username included', () => {
+    expect(validateInvHistoryRecord(valid())).toEqual([]);
+    expect(validateInvHistoryRecord({ entity_type: 'location', entity_id: 1, action: 'created' })).toEqual([]);
+  });
+
+  it('rejects an entity id that is not a positive integer', () => {
+    // Probe: 2.5, -3 and the TEXT 'garbage' all restored verbatim;
+    // null fell only to the raw NOT NULL error.
+    expect(validateInvHistoryRecord({ ...valid(), entity_id: 2.5 })).toEqual(['Inventory history entity id must be a positive integer.']);
+    expect(validateInvHistoryRecord({ ...valid(), entity_id: -3 })).toEqual(['Inventory history entity id must be a positive integer.']);
+    expect(validateInvHistoryRecord({ ...valid(), entity_id: 'garbage' })).toEqual(['Inventory history entity id must be a positive integer.']);
+    expect(validateInvHistoryRecord({ ...valid(), entity_id: null })).toEqual(['Inventory history entity id must be a positive integer.']);
+  });
+
+  it('rejects a blank or non-text entity type and action', () => {
+    expect(validateInvHistoryRecord({ ...valid(), entity_type: '' })).toEqual(['Inventory history entity type is required.']);
+    expect(validateInvHistoryRecord({ ...valid(), entity_type: 123 })).toEqual(['Inventory history entity type is required.']);
+    expect(validateInvHistoryRecord({ ...valid(), action: '' })).toEqual(['Inventory history action is required.']);
+    expect(validateInvHistoryRecord({ ...valid(), action: 123 })).toEqual(['Inventory history action is required.']);
+  });
+
+  it('rejects non-text detail/username when given', () => {
+    expect(validateInvHistoryRecord({ ...valid(), detail: 123 })).toEqual(['Inventory history detail must be text.']);
+    expect(validateInvHistoryRecord({ ...valid(), username: 123 })).toEqual(['Inventory history username must be text.']);
   });
 });

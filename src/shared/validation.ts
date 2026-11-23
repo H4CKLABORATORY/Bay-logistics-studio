@@ -533,3 +533,80 @@ export function validateStockRecord(rec: Record<string, unknown>): string[] {
   }
   return errors;
 }
+
+/** One bol_history row of a backup, checked by the restore gate
+ *  (bay-restore-history-validation). History rows had NO content
+ *  validator: restoreAll left both history tables with only the
+ *  column whitelist, so a crafted or corrupt backup restored audit
+ *  rows the house itself never writes — measured against the real
+ *  Store: a bol_id of 2.5, of -3 and of the TEXT 'garbage', a blank
+ *  or whitespace bol_number, a blank action, and numeric
+ *  bol_number / action / detail / username (which SQLite TEXT
+ *  affinity stored as the text '123.0') all restored verbatim and
+ *  read back verbatim through listHistory and the dashboard's
+ *  recent-activity feed, while a null bol_number or action fell
+ *  only to the raw NOT NULL error inside the transaction. The
+ *  shape the house writes (logHistory, called only from the BOL
+ *  create / update / delete / duplicate routes) is: a positive
+ *  integer BOL id, a non-blank BOL number, a non-blank action and
+ *  text detail / username. Absent detail / username stay valid:
+ *  the restore insert binds only present columns, so they fall to
+ *  the schema defaults (''). Existence of the BOL id is NOT
+ *  checked — a deleted BOL's history rows legitimately outlive
+ *  the BOL itself (the 'deleted' action), so this gate fixes the
+ *  SHAPE only, exactly as the stock gate does. */
+export function validateBolHistoryRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (!Number.isInteger(rec.bol_id) || (rec.bol_id as number) <= 0) {
+    errors.push('BOL history bol id must be a positive integer.');
+  }
+  if (typeof rec.bol_number !== 'string' || !rec.bol_number.trim()) {
+    errors.push('BOL history BOL number is required.');
+  }
+  if (typeof rec.action !== 'string' || !rec.action.trim()) {
+    errors.push('BOL history action is required.');
+  }
+  if (rec.detail !== undefined && rec.detail !== null && typeof rec.detail !== 'string') {
+    errors.push('BOL history detail must be text.');
+  }
+  if (rec.username !== undefined && rec.username !== null && typeof rec.username !== 'string') {
+    errors.push('BOL history username must be text.');
+  }
+  return errors;
+}
+
+/** One inv_history row of a backup, checked by the restore gate
+ *  (bay-restore-history-validation). The inventory twin of the BOL
+ *  history gate above: measured against the real Store, a blank
+ *  entity_type, an entity_id of 2.5, of -3 and of the TEXT
+ *  'garbage', a blank action and numeric entity_type / action /
+ *  detail / username (stored as the text '123.0') all restored
+ *  verbatim and read back verbatim through listInvHistory and the
+ *  dashboard's recent-activity feed, while a null entity_id fell
+ *  only to the raw NOT NULL error inside the transaction. The
+ *  shape the house writes (logInvHistory, called only from the
+ *  location-create and recordMovement routes) is: a non-blank
+ *  entity type, a positive integer entity id, a non-blank action
+ *  and text detail / username. Absent detail / username stay
+ *  valid (schema defaults ''), and existence of the entity id is
+ *  NOT checked — history rows outlive the entities they describe;
+ *  this gate fixes the SHAPE only. */
+export function validateInvHistoryRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (typeof rec.entity_type !== 'string' || !rec.entity_type.trim()) {
+    errors.push('Inventory history entity type is required.');
+  }
+  if (!Number.isInteger(rec.entity_id) || (rec.entity_id as number) <= 0) {
+    errors.push('Inventory history entity id must be a positive integer.');
+  }
+  if (typeof rec.action !== 'string' || !rec.action.trim()) {
+    errors.push('Inventory history action is required.');
+  }
+  if (rec.detail !== undefined && rec.detail !== null && typeof rec.detail !== 'string') {
+    errors.push('Inventory history detail must be text.');
+  }
+  if (rec.username !== undefined && rec.username !== null && typeof rec.username !== 'string') {
+    errors.push('Inventory history username must be text.');
+  }
+  return errors;
+}
