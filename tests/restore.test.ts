@@ -157,3 +157,77 @@ describe('restoreAll settings gate (bay-restore-settings-validation)', () => {
     expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
   });
 });
+describe('restoreAll content gate (bay-restore-content-validation)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    src.createCatalog('materials', { name: 'Steel', sku: 'STL-1', unit: 'ea', weight: '5 lb' });
+    src.createCatalog('addresses', { label: 'HQ', address: '1 Main St', city: 'Baltimore', state: 'MD', zip: '21201', notes: '' });
+    src.createCatalog('customers', { name: 'Acme', contact: '', phone: '(202) 529-6100', email: 'a@b.com', address: '' });
+    return src;
+  }
+
+  it('rejects a garbage BOL template and leaves the destination untouched', () => {
+    const dst = seededStore();
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    (dump.bol_documents as Record<string, unknown>[])[0].template = 'garbage';
+    expect(() => dst.restoreAll(dump)).toThrow(/invalid BOL in backup: TEMPLATE must be one of/);
+    expect(dst.getBolByNumber('BOL-00091')!.template).toBe('warehouse');
+  });
+
+  it('rejects the impossible calendar date 2026-02-30', () => {
+    const dst = new Store(':memory:');
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    (dump.bol_documents as Record<string, unknown>[])[0].date = '2026-02-30';
+    expect(() => dst.restoreAll(dump)).toThrow(/invalid BOL in backup: DATE is not a valid calendar date\./);
+    expect(dst.listBols().length).toBe(0);
+  });
+
+  it('rejects a fractional line quantity and a garbage line weight', () => {
+    const dst = new Store(':memory:');
+    const dumpQ = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpQ.bol_items as Record<string, unknown>[])[0].quantity = 2.5;
+    expect(() => dst.restoreAll(dumpQ)).toThrow(/QUANTITY must be a whole number greater than 0\./);
+    const dumpW = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpW.bol_items as Record<string, unknown>[])[0].weight = 'heavy!!';
+    expect(() => dst.restoreAll(dumpW)).toThrow(/WEIGHT must be a number/);
+    expect(dst.listBols().length).toBe(0);
+  });
+
+  it('rejects a negative BOL customer_id', () => {
+    const dst = new Store(':memory:');
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    (dump.bol_documents as Record<string, unknown>[])[0].customer_id = -3;
+    expect(() => dst.restoreAll(dump)).toThrow(/Customer id must be a positive integer when given\./);
+  });
+
+  it('rejects catalog content the normal routes would never accept', () => {
+    const dst = seededStore();
+    const dumpSku = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpSku.materials as Record<string, unknown>[])[0].sku = 'bad sku!';
+    expect(() => dst.restoreAll(dumpSku)).toThrow(/invalid catalog record in backup: materials: SKU/);
+    const dumpZip = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpZip.addresses as Record<string, unknown>[])[0].zip = 'ABCDE';
+    expect(() => dst.restoreAll(dumpZip)).toThrow(/invalid catalog record in backup: addresses: ZIP/);
+    const dumpMail = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpMail.customers as Record<string, unknown>[])[0].email = 'not-an-email';
+    expect(() => dst.restoreAll(dumpMail)).toThrow(/invalid catalog record in backup: customers:/);
+    // Every rejection left the destination's own data intact.
+    expect(dst.listCatalog('materials')[0].sku).toBe('STL-1');
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+  });
+
+  it('a backup with other VALID BOL and catalog content still restores', () => {
+    const dst = new Store(':memory:');
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    (dump.bol_documents as Record<string, unknown>[])[0].date = '2026-03-01';
+    (dump.materials as Record<string, unknown>[])[0].sku = 'STL-2';
+    dst.restoreAll(dump);
+    expect(dst.getBolByNumber('BOL-00091')!.date).toBe('2026-03-01');
+    expect(dst.listCatalog('materials')[0].sku).toBe('STL-2');
+  });
+});

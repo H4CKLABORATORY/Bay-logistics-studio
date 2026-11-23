@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings } from '../shared/validation';
+import { validateAppSettings, validateBol, validateCatalogRecord } from '../shared/validation';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
 
@@ -996,6 +996,66 @@ export class Store {
       const settingsErrors = validateAppSettings(parsedSettings);
       if (settingsErrors.length) {
         throw new Error(`Backup rejected: invalid settings in backup: ${settingsErrors.join(' ')}`);
+      }
+    }
+    // The same bypass existed for CONTENT: the column whitelist below
+    // checks only the SHAPE of the other tables, so a crafted or corrupt
+    // backup restored BOLs and catalog records that the normal write
+    // routes (createBol / createCatalog, behind validateBol /
+    // validateCatalogRecord) would never accept — measured against the
+    // real Store: a garbage template, the impossible date 2026-02-30, a
+    // fractional quantity 2.5, a garbage line weight, customer_id -3, a
+    // bad materials SKU, a bad address ZIP and a bad customer email all
+    // restored verbatim and read back verbatim. Run those same
+    // validators here, BEFORE the transaction opens, so a rejected
+    // backup leaves the destination untouched. BOL rows are mapped
+    // snake_case -> BolDocument exactly as rowToBol reads them, with
+    // their bol_items grouped by bol_id; catalog rows already use the
+    // validator's snake_case shape. Inventory tables keep only the
+    // whitelist: their validators take UI-shaped inputs, not row shape,
+    // and no consumer damage from a restored inventory row is measured.
+    const itemsByBol = new Map<unknown, Record<string, unknown>[]>();
+    if (Array.isArray(dump.bol_items)) {
+      for (const it of dump.bol_items as Record<string, unknown>[]) {
+        if (!it || typeof it !== 'object' || Array.isArray(it)) continue;
+        const list = itemsByBol.get(it.bol_id) ?? [];
+        list.push(it);
+        itemsByBol.set(it.bol_id, list);
+      }
+    }
+    for (const row of dump.bol_documents as Record<string, unknown>[]) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const doc = {
+        bolNumber: String(row.bol_number ?? ''),
+        template: row.template as BolDocument['template'],
+        date: String(row.date ?? ''),
+        shipFrom: String(row.ship_from ?? ''),
+        deliveryAddress: String(row.delivery_address ?? ''),
+        requestBy: String(row.request_by ?? ''),
+        receiverName: String(row.receiver_name ?? ''),
+        receiverDate: String(row.receiver_date ?? ''),
+        customerId: (row.customer_id as number | null) ?? null,
+        projectId: (row.project_id as number | null) ?? null,
+        items: (itemsByBol.get(row.id) ?? []).map((it) => ({
+          quantity: it.quantity as number,
+          modelDescription: String(it.model_description ?? ''),
+          rrNumber: String(it.rr_number ?? ''),
+          weight: String(it.weight ?? ''),
+        })),
+      };
+      const bolErrors = validateBol(doc);
+      if (bolErrors.length) {
+        throw new Error(`Backup rejected: invalid BOL in backup: ${bolErrors.join(' ')}`);
+      }
+    }
+    for (const kind of Object.keys(CATALOG_TABLES) as CatalogKind[]) {
+      if (!Array.isArray(dump[kind])) continue;
+      for (const row of dump[kind] as Record<string, unknown>[]) {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+        const catErrors = validateCatalogRecord(kind, row);
+        if (catErrors.length) {
+          throw new Error(`Backup rejected: invalid catalog record in backup: ${catErrors.join(' ')}`);
+        }
       }
     }
     const present = (t: string) => Array.isArray(dump[t]);
