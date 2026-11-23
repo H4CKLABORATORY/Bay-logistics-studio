@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateAppSettings, validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings } from '../src/shared/validation';
+import { validateAppSettings, validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateSetupComplete } from '../src/shared/validation';
 import { validateInvItem } from '../src/shared/inventory';
 import { blankBol, DEFAULT_SETTINGS } from '../src/shared/types';
 
@@ -340,6 +340,23 @@ describe('validateDisplaySettings', () => {
   });
 });
 
+describe('validateSetupComplete (bay-setup-complete-validation)', () => {
+  it('accepts an absent flag and real booleans', () => {
+    expect(validateSetupComplete(undefined)).toEqual([]);
+    expect(validateSetupComplete(true)).toEqual([]);
+    expect(validateSetupComplete(false)).toEqual([]);
+  });
+
+  it('rejects every non-boolean, the truthy string "false" included', () => {
+    // Probe: the string 'false' was stored verbatim and App.tsx's
+    // `!settings.setupComplete` gate read it as complete, skipping
+    // the first-run SetupWizard although setup never happened.
+    for (const bad of ['false', 'garbage', 1, 0, null, {}, ['x']]) {
+      expect(validateSetupComplete(bad)).toEqual(['Setup complete must be true or false.']);
+    }
+  });
+});
+
 describe('validateAppSettings (aggregate gate for the restore path)', () => {
   it('accepts the house defaults and a fully valid settings object', () => {
     expect(validateAppSettings(DEFAULT_SETTINGS)).toEqual([]);
@@ -357,5 +374,6 @@ describe('validateAppSettings (aggregate gate for the restore path)', () => {
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, print: null })).toEqual(['Print settings must be an object.']);
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, numbering: null })).toEqual(['Numbering settings must be an object.']);
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, company: { ...DEFAULT_SETTINGS.company, name: 123 } })).toEqual(['Company name must be text.']);
+    expect(validateAppSettings({ ...DEFAULT_SETTINGS, setupComplete: 'false' })).toEqual(['Setup complete must be true or false.']);
   });
 });

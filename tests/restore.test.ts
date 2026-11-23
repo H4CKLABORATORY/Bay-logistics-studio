@@ -136,6 +136,14 @@ describe('restoreAll settings gate (bay-restore-settings-validation)', () => {
     expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
   });
 
+  it('rejects a non-boolean setupComplete that settings:set would never accept', () => {
+    const dst = seededStore();
+    const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => { s.setupComplete = 'false'; });
+    expect(() => dst.restoreAll(dump)).toThrow(/invalid settings in backup: Setup complete must be true or false\./);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+    expect(dst.getSettings().setupComplete).toBe(false);
+  });
+
   it('a backup with other VALID settings values still restores and reads back', () => {
     const dst = new Store(':memory:');
     const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => {

@@ -370,13 +370,33 @@ export function validateDisplaySettings(settings: unknown): string[] {
  *  BEFORE its transaction opens, so a rejected backup leaves the
  *  destination untouched. No new rules live here: the messages are the
  *  sister gates' own, in the handler's order. */
+/** Settings gate for the setupComplete flag — the last AppSettings
+ *  field with a declared type (boolean in types.ts) and a truthiness
+ *  consumer but no gate. App.tsx renders the first-run SetupWizard
+ *  only `if (!settings.setupComplete)`, and settings:set stored any
+ *  value verbatim (probe measured 5/5 against the real Store): the
+ *  STRING 'false' is truthy in JS, so it was stored, read back
+ *  verbatim by getSettings, and the wizard was SKIPPED although
+ *  setup was never completed — the same silent skip for 1, {} and
+ *  []. An ABSENT flag is valid: getSettings merges settings over
+ *  the defaults at the top level, so an absent flag falls back to
+ *  the default false and the wizard runs. A present flag must be
+ *  a real boolean. */
+export function validateSetupComplete(setupComplete: unknown): string[] {
+  if (setupComplete === undefined) return [];
+  if (typeof setupComplete !== 'boolean') {
+    return ['Setup complete must be true or false.'];
+  }
+  return [];
+}
+
 export function validateAppSettings(settings: unknown): string[] {
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
     return ['Settings must be an object.'];
   }
   const s = settings as {
     brandName?: unknown; numbering?: unknown; print?: unknown;
-    company?: unknown; backups?: unknown;
+    company?: unknown; backups?: unknown; setupComplete?: unknown;
   };
   if (typeof s.brandName !== 'string') {
     return ['Brand name must be text.'];
@@ -387,5 +407,6 @@ export function validateAppSettings(settings: unknown): string[] {
   errors.push(...validateCompanySettings(s.company));
   errors.push(...validateBackupsSettings(s.backups));
   errors.push(...validateDisplaySettings(settings));
+  errors.push(...validateSetupComplete(s.setupComplete));
   return errors;
 }
