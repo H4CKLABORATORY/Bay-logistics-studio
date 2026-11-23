@@ -116,6 +116,15 @@ describe('restoreAll settings gate (bay-restore-settings-validation)', () => {
     expect(() => dst.restoreAll(dump)).toThrow(/invalid settings in backup: Backups settings must be an object\./);
   });
 
+  it('rejects a garbage numbering mode that settings:set would never accept', () => {
+    const dst = seededStore();
+    const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => {
+      s.numbering = { ...(s.numbering as Record<string, unknown>), mode: 'garbage' };
+    });
+    expect(() => dst.restoreAll(dump)).toThrow(/invalid settings in backup: Numbering mode must be global or per-template\./);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+  });
+
   it('a backup with other VALID settings values still restores and reads back', () => {
     const dst = new Store(':memory:');
     const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => {

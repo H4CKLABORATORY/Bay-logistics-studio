@@ -39,12 +39,28 @@ export function parseBolNumber(bolNumber: string, prefix: string): number | null
  *  coerced into the number. The renderer already constrains these fields
  *  (next number min 1, zero padding min 1 / max 8 — Settings.tsx), so the
  *  gate applies exactly those bounds. An absent block is valid: the
- *  Store's getSettings falls back to the default numbering. */
+ *  Store's getSettings falls back to the default numbering.
+ *  The block's mode field was the one field this gate never checked:
+ *  it is a closed choice in the renderer (the Settings and SetupWizard
+ *  selects offer exactly 'global' and 'per-template', the two values
+ *  of the NumberingSettings type), but any other value — 'garbage',
+ *  a number, an object — was stored verbatim and read back verbatim
+ *  by getSettings, and a select whose value matches no <option>
+ *  renders BLANK, so the user cannot see which mode is set (probe
+ *  measured against the real validator and Store). Within a PRESENT
+ *  block the mode is required, like prefix / nextNumber / padLength
+ *  already are: getSettings merges settings only at the top level,
+ *  so a numbering block without a mode does NOT fall back to the
+ *  default mode — it stays undefined and the select renders blank
+ *  just the same. */
 export function validateNumberingSettings(numbering: unknown): string[] {
   if (numbering === undefined || numbering === null) return [];
   if (typeof numbering !== 'object') return ['Numbering settings must be an object.'];
-  const n = numbering as { prefix?: unknown; nextNumber?: unknown; padLength?: unknown };
+  const n = numbering as { mode?: unknown; prefix?: unknown; nextNumber?: unknown; padLength?: unknown };
   const errors: string[] = [];
+  if (n.mode !== 'global' && n.mode !== 'per-template') {
+    errors.push('Numbering mode must be global or per-template.');
+  }
   if (typeof n.prefix !== 'string') {
     errors.push('Numbering prefix must be text.');
   }

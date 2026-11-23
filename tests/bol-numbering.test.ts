@@ -44,23 +44,34 @@ describe('allocateBolNumber', () => {
 describe('validateNumberingSettings', () => {
   it('accepts the default block and an absent block', () => {
     expect(validateNumberingSettings({ mode: 'global', prefix: 'BOL-', nextNumber: 1, padLength: 5 })).toEqual([]);
-    expect(validateNumberingSettings({ prefix: '', nextNumber: 999, padLength: 8 })).toEqual([]);
-    expect(validateNumberingSettings({ prefix: 'WH-', nextNumber: 3, padLength: 1 })).toEqual([]);
+    expect(validateNumberingSettings({ mode: 'per-template', prefix: '', nextNumber: 999, padLength: 8 })).toEqual([]);
+    expect(validateNumberingSettings({ mode: 'global', prefix: 'WH-', nextNumber: 3, padLength: 1 })).toEqual([]);
     expect(validateNumberingSettings(undefined)).toEqual([]);
     expect(validateNumberingSettings(null)).toEqual([]);
   });
   it('rejects corrupt next numbers that allocation would throw on or silently rewrite', () => {
     for (const nextNumber of [NaN, 2.5, 0, -7, '3', undefined]) {
-      expect(validateNumberingSettings({ prefix: 'BOL-', nextNumber, padLength: 5 }).length).toBeGreaterThan(0);
+      expect(validateNumberingSettings({ mode: 'global', prefix: 'BOL-', nextNumber, padLength: 5 }).length).toBeGreaterThan(0);
     }
   });
   it('rejects padding outside the renderer bounds of 1 to 8', () => {
     for (const padLength of [NaN, 2.5, 0, -1, 9, 100, '5', undefined]) {
-      expect(validateNumberingSettings({ prefix: 'BOL-', nextNumber: 1, padLength }).length).toBeGreaterThan(0);
+      expect(validateNumberingSettings({ mode: 'global', prefix: 'BOL-', nextNumber: 1, padLength }).length).toBeGreaterThan(0);
     }
   });
+  it('accepts both renderer modes and rejects any other mode in a present block', () => {
+    // The probe cases: every value outside the renderer's closed set
+    // (Settings / SetupWizard selects) was stored verbatim before this
+    // gate, and a missing mode does not fall back (no deep merge).
+    for (const mode of ['garbage', 'GLOBAL', 'per_template', '', 123, null, true, { m: 1 }, ['global'], undefined]) {
+      expect(validateNumberingSettings({ mode, prefix: 'BOL-', nextNumber: 1, padLength: 5 }))
+        .toEqual(['Numbering mode must be global or per-template.']);
+    }
+    expect(validateNumberingSettings({ prefix: 'BOL-', nextNumber: 1, padLength: 5 }))
+      .toEqual(['Numbering mode must be global or per-template.']);
+  });
   it('rejects a non-string prefix and a non-object block', () => {
-    expect(validateNumberingSettings({ prefix: 123, nextNumber: 1, padLength: 5 }).length).toBeGreaterThan(0);
+    expect(validateNumberingSettings({ mode: 'global', prefix: 123, nextNumber: 1, padLength: 5 }).length).toBeGreaterThan(0);
     expect(validateNumberingSettings({ nextNumber: 1, padLength: 5 }).length).toBeGreaterThan(0);
     expect(validateNumberingSettings('BOL-')).toEqual(['Numbering settings must be an object.']);
   });
