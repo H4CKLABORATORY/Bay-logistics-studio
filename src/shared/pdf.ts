@@ -376,9 +376,17 @@ export function defaultPrintSettings(): PrintSettings {
  *  reads .top. The renderer already constrains these fields (copies
  *  1..99, margins 0..50 mm, the two paper sizes and orientations —
  *  Settings.tsx), so the gate applies exactly those bounds. An absent
- *  block is valid: getSettings falls back to the default print block. */
+ *  block is valid: getSettings falls back to the default print block.
+ *  A NULL block is not an absent block (probe measured 5/5 against
+ *  the real Store): this gate used to return [] for null, exactly
+ *  as for undefined, but getSettings merges settings only at the
+ *  top level, so a stored print:null REPLACES the whole block and
+ *  every PDF/print read then throws reading .paperSize off null.
+ *  Only an ABSENT (undefined) block falls back to the default;
+ *  null is rejected, like the backups gate already does. */
 export function validatePrintSettings(print: unknown): string[] {
-  if (print === undefined || print === null) return [];
+  if (print === undefined) return [];
+  if (print === null) return ['Print settings must be an object.'];
   if (typeof print !== 'object') return ['Print settings must be an object.'];
   const p = print as {
     paperSize?: unknown; orientation?: unknown; copies?: unknown;

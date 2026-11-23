@@ -116,6 +116,17 @@ describe('restoreAll settings gate (bay-restore-settings-validation)', () => {
     expect(() => dst.restoreAll(dump)).toThrow(/invalid settings in backup: Backups settings must be an object\./);
   });
 
+  it('rejects null print and numbering blocks that settings:set would never accept', () => {
+    const dst = seededStore();
+    const dumpPrint = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => { s.print = null; });
+    expect(() => dst.restoreAll(dumpPrint)).toThrow(/invalid settings in backup: Print settings must be an object\./);
+    const dumpNum = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => { s.numbering = null; });
+    expect(() => dst.restoreAll(dumpNum)).toThrow(/invalid settings in backup: Numbering settings must be an object\./);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+    expect(dst.getSettings().print.paperSize).toBe('Letter');
+    expect(dst.getSettings().numbering.prefix).toBe('BOL-');
+  });
+
   it('rejects a garbage numbering mode that settings:set would never accept', () => {
     const dst = seededStore();
     const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => {

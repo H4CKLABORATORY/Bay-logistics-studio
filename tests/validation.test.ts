@@ -354,6 +354,8 @@ describe('validateAppSettings (aggregate gate for the restore path)', () => {
   it('surfaces the sister gates: one corrupt block is enough to reject', () => {
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, theme: 'garbage' })).toEqual(['Theme must be light or dark.']);
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, backups: null })).toEqual(['Backups settings must be an object.']);
+    expect(validateAppSettings({ ...DEFAULT_SETTINGS, print: null })).toEqual(['Print settings must be an object.']);
+    expect(validateAppSettings({ ...DEFAULT_SETTINGS, numbering: null })).toEqual(['Numbering settings must be an object.']);
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, company: { ...DEFAULT_SETTINGS.company, name: 123 } })).toEqual(['Company name must be text.']);
   });
 });

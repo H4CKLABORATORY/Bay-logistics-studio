@@ -196,7 +196,12 @@ describe('validatePrintSettings', () => {
     expect(validatePrintSettings(defaultPrintSettings())).toEqual([]);
     expect(validatePrintSettings({ ...defaultPrintSettings(), paperSize: 'A4', orientation: 'landscape', copies: 99, marginsMm: { top: 0, right: 50, bottom: 0, left: 50 } })).toEqual([]);
     expect(validatePrintSettings(undefined)).toEqual([]);
-    expect(validatePrintSettings(null)).toEqual([]);
+  });
+  it('rejects a null block: null is not absent (no top-level merge rescues it)', () => {
+    // Probe (bay-settings-null-blocks-validation): a stored
+    // print:null replaced the whole block after getSettings'
+    // top-level merge, and the PDF path threw reading .paperSize.
+    expect(validatePrintSettings(null)).toEqual(['Print settings must be an object.']);
   });
   it('rejects unknown paper sizes and orientations that crash or mislead the print path', () => {
     for (const paperSize of ['Tabloid', 'letter', '', 42, undefined]) {

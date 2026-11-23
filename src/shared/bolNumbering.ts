@@ -52,9 +52,20 @@ export function parseBolNumber(bolNumber: string, prefix: string): number | null
  *  already are: getSettings merges settings only at the top level,
  *  so a numbering block without a mode does NOT fall back to the
  *  default mode — it stays undefined and the select renders blank
- *  just the same. */
+ *  just the same.
+ *  A NULL block is not an absent block either (probe measured 5/5
+ *  against the real Store): this gate used to return [] for null,
+ *  exactly as for undefined, but getSettings merges settings only
+ *  at the top level, so a stored numbering:null REPLACES the whole
+ *  block and every BOL allocation then throws reading .prefix /
+ *  .nextNumber off null. Only an ABSENT (undefined) block falls
+ *  back to the default; null is rejected, like the backups gate
+ *  already does. The company block is the exception that proves
+ *  the rule: getSettings deep-merges it with a ?? {} rescue, so a
+ *  null company IS rescued and stays valid there. */
 export function validateNumberingSettings(numbering: unknown): string[] {
-  if (numbering === undefined || numbering === null) return [];
+  if (numbering === undefined) return [];
+  if (numbering === null) return ['Numbering settings must be an object.'];
   if (typeof numbering !== 'object') return ['Numbering settings must be an object.'];
   const n = numbering as { mode?: unknown; prefix?: unknown; nextNumber?: unknown; padLength?: unknown };
   const errors: string[] = [];

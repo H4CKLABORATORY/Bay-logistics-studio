@@ -47,7 +47,12 @@ describe('validateNumberingSettings', () => {
     expect(validateNumberingSettings({ mode: 'per-template', prefix: '', nextNumber: 999, padLength: 8 })).toEqual([]);
     expect(validateNumberingSettings({ mode: 'global', prefix: 'WH-', nextNumber: 3, padLength: 1 })).toEqual([]);
     expect(validateNumberingSettings(undefined)).toEqual([]);
-    expect(validateNumberingSettings(null)).toEqual([]);
+  });
+  it('rejects a null block: null is not absent (no top-level merge rescues it)', () => {
+    // Probe (bay-settings-null-blocks-validation): a stored
+    // numbering:null replaced the whole block after getSettings'
+    // top-level merge, and BOL allocation threw reading .prefix.
+    expect(validateNumberingSettings(null)).toEqual(['Numbering settings must be an object.']);
   });
   it('rejects corrupt next numbers that allocation would throw on or silently rewrite', () => {
     for (const nextNumber of [NaN, 2.5, 0, -7, '3', undefined]) {
