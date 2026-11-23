@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateAppSettings, validateBackupsSettings, validateBol, validateBolHistoryRecord, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateInvHistoryRecord, validateSetupComplete, validateStockRecord, validateTemplateRecord } from '../src/shared/validation';
+import { validateAppSettings, validateBackupsSettings, validateBol, validateBolHistoryRecord, validateBolItemRecord, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateInvHistoryRecord, validateSetupComplete, validateStockRecord, validateTemplateRecord } from '../src/shared/validation';
 import { validateInvItem } from '../src/shared/inventory';
 import { blankBol, DEFAULT_SETTINGS } from '../src/shared/types';
 
@@ -533,5 +533,40 @@ describe('validateInvHistoryRecord (bay-restore-history-validation)', () => {
   it('rejects non-text detail/username when given', () => {
     expect(validateInvHistoryRecord({ ...valid(), detail: 123 })).toEqual(['Inventory history detail must be text.']);
     expect(validateInvHistoryRecord({ ...valid(), username: 123 })).toEqual(['Inventory history username must be text.']);
+  });
+});
+
+describe('validateBolItemRecord (bay-restore-bol-items-validation)', () => {
+  const valid = (): Record<string, unknown> => ({
+    bol_id: 7, quantity: 2, model_description: 'X', rr_number: '1', weight: '5',
+    found: 0, picked: 1, loaded: 0, position: 1,
+  });
+
+  it('accepts the shape the house writes, and absent flags/position', () => {
+    expect(validateBolItemRecord(valid())).toEqual([]);
+    expect(validateBolItemRecord({ bol_id: 7 })).toEqual([]);
+    expect(validateBolItemRecord({ bol_id: 7, found: 1, picked: 0, loaded: 1, position: 0 })).toEqual([]);
+  });
+
+  it('rejects a fractional, negative, text or null bol id', () => {
+    expect(validateBolItemRecord({ ...valid(), bol_id: 2.5 })).toEqual(['BOL item bol id must be a positive integer.']);
+    expect(validateBolItemRecord({ ...valid(), bol_id: -3 })).toEqual(['BOL item bol id must be a positive integer.']);
+    expect(validateBolItemRecord({ ...valid(), bol_id: 'garbage' })).toEqual(['BOL item bol id must be a positive integer.']);
+    expect(validateBolItemRecord({ ...valid(), bol_id: null })).toEqual(['BOL item bol id must be a positive integer.']);
+  });
+
+  it('rejects any flag that is not exactly 0 or 1', () => {
+    expect(validateBolItemRecord({ ...valid(), found: 2 })).toEqual(['BOL item found flag must be 0 or 1.']);
+    expect(validateBolItemRecord({ ...valid(), found: 'false' })).toEqual(['BOL item found flag must be 0 or 1.']);
+    expect(validateBolItemRecord({ ...valid(), picked: 'garbage' })).toEqual(['BOL item picked flag must be 0 or 1.']);
+    expect(validateBolItemRecord({ ...valid(), loaded: 1.5 })).toEqual(['BOL item loaded flag must be 0 or 1.']);
+    expect(validateBolItemRecord({ ...valid(), found: null })).toEqual(['BOL item found flag must be 0 or 1.']);
+  });
+
+  it('rejects a negative, fractional, text or null position', () => {
+    expect(validateBolItemRecord({ ...valid(), position: -1 })).toEqual(['BOL item position must be a whole number of 0 or more.']);
+    expect(validateBolItemRecord({ ...valid(), position: 2.5 })).toEqual(['BOL item position must be a whole number of 0 or more.']);
+    expect(validateBolItemRecord({ ...valid(), position: 'garbage' })).toEqual(['BOL item position must be a whole number of 0 or more.']);
+    expect(validateBolItemRecord({ ...valid(), position: null })).toEqual(['BOL item position must be a whole number of 0 or more.']);
   });
 });

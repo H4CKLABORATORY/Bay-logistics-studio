@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateBolHistoryRecord, validateCatalogRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
+import { validateAppSettings, validateBol, validateBolHistoryRecord, validateBolItemRecord, validateCatalogRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -1059,6 +1059,35 @@ export class Store {
       const bolErrors = validateBol(doc);
       if (bolErrors.length) {
         throw new Error(`Backup rejected: invalid BOL in backup: ${bolErrors.join(' ')}`);
+      }
+    }
+    // The same bypass existed for the bol_items rows themselves,
+    // which the gate above reaches only through each document's
+    // mapped items (quantity / description / rr / weight): their
+    // checklist flags, position and bol_id stayed whitelist-only —
+    // measured against the real Store, a found of 2 / -1 / the
+    // TEXT 'false', a picked of 'garbage' and a loaded of 1.5 all
+    // restored verbatim and read back as checked (rowToBol maps
+    // the flags through Boolean(...)), a position of -1 moved
+    // its line before the first line, and a null flag / position
+    // or an orphan bol_id fell only to raw NOT NULL / FOREIGN KEY
+    // errors inside the transaction. Run validateBolItemRecord
+    // here, BEFORE the transaction opens, and reject an item
+    // whose bol_id matches no document IN THE BACKUP too:
+    // bol_items declares FOREIGN KEY ... ON DELETE CASCADE, so
+    // unlike the history tables an item can never legitimately
+    // outlive its document — an orphan is corruption, not data.
+    const bolDocIds = new Set<unknown>(
+      (dump.bol_documents as Record<string, unknown>[]).map((r) => (r && typeof r === 'object' ? r.id : undefined)),
+    );
+    for (const row of dump.bol_items as Record<string, unknown>[]) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const itemErrors = validateBolItemRecord(row);
+      if (!itemErrors.length && !bolDocIds.has(row.bol_id)) {
+        itemErrors.push('BOL item bol id must match a BOL document in the backup.');
+      }
+      if (itemErrors.length) {
+        throw new Error(`Backup rejected: invalid BOL item in backup: ${itemErrors.join(' ')}`);
       }
     }
     for (const kind of Object.keys(CATALOG_TABLES) as CatalogKind[]) {

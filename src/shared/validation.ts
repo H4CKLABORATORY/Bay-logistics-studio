@@ -610,3 +610,48 @@ export function validateInvHistoryRecord(rec: Record<string, unknown>): string[]
   }
   return errors;
 }
+
+/** One bol_items row of a backup, checked by the restore gate
+ *  (bay-restore-bol-items-validation). The BOL content gate above
+ *  maps each document's items into validateBol, but that mapping
+ *  carries only quantity / modelDescription / rrNumber / weight —
+ *  the row's checklist flags, its position and its bol_id itself
+ *  were checked by NOTHING, so a crafted or corrupt backup
+ *  restored them verbatim (probe measured 14 cases against the
+ *  real Store): a found of 2, of -1 and of the TEXT 'false', a
+ *  picked of 'garbage' and a loaded of 1.5 all restored verbatim
+ *  and read back as CHECKED, because rowToBol maps each flag
+ *  through Boolean(...) — a line nobody checked prints as
+ *  checked; a position of -1 restored verbatim and moved its
+ *  line BEFORE the first line (rowToBol orders by position),
+ *  and positions of 2.5 and 'garbage' restored verbatim too;
+ *  a null found or position and a bol_id of 9999 / 2.5 /
+ *  'garbage' fell only to raw NOT NULL / FOREIGN KEY errors
+ *  inside the transaction. The shape the house writes (the
+ *  create / update / duplicate inserts in Store) is: a positive
+ *  integer bol_id, each flag exactly 0 or 1 (written from a
+ *  boolean as `? 1 : 0`) and a position that is the line's
+ *  zero-based index. Absent flags / position stay valid: the
+ *  restore insert binds only present columns, so they fall to
+ *  the schema defaults (0). A present null is NOT valid — the
+ *  columns are NOT NULL, so a null is exactly the raw-error
+ *  case this gate replaces. Quantity / description / rrNumber /
+ *  weight are NOT rechecked here: validateBol already gates
+ *  them for every item attached to a document, and the restore
+ *  loop below rejects an item whose bol_id matches no document
+ *  in the backup, so no item escapes both gates. */
+export function validateBolItemRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (!Number.isInteger(rec.bol_id) || (rec.bol_id as number) <= 0) {
+    errors.push('BOL item bol id must be a positive integer.');
+  }
+  for (const flag of ['found', 'picked', 'loaded'] as const) {
+    if (rec[flag] !== undefined && rec[flag] !== 0 && rec[flag] !== 1) {
+      errors.push(`BOL item ${flag} flag must be 0 or 1.`);
+    }
+  }
+  if (rec.position !== undefined && (!Number.isInteger(rec.position) || (rec.position as number) < 0)) {
+    errors.push('BOL item position must be a whole number of 0 or more.');
+  }
+  return errors;
+}

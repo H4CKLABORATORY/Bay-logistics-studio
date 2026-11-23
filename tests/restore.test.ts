@@ -569,3 +569,72 @@ describe('restoreAll history gate (bay-restore-history-validation)', () => {
     expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
   });
 });
+
+describe('restoreAll BOL items gate (bay-restore-bol-items-validation)', () => {
+  function seededTwoItems(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00093', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [
+        { quantity: 2, modelDescription: 'FIRST', rrNumber: '1', weight: '5' },
+        { quantity: 3, modelDescription: 'SECOND', rrNumber: '2', weight: '6' },
+      ],
+    });
+    return src;
+  }
+
+  function withItem(mut: (rows: Record<string, unknown>[]) => void): Record<string, unknown> {
+    const dump = seededTwoItems().dumpAll() as Record<string, unknown>;
+    mut(dump.bol_items as Record<string, unknown>[]);
+    return dump;
+  }
+
+  function seededDestination(): Store {
+    const dst = new Store(':memory:');
+    dst.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-KEEP', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 1, modelDescription: 'KEEP', rrNumber: '1', weight: '5' }],
+    });
+    return dst;
+  }
+
+  it('rejects a flag that is not 0 or 1 and leaves the destination untouched', () => {
+    const dst = seededDestination();
+    expect(() => dst.restoreAll(withItem((rows) => { rows[1].found = 'false'; })))
+      .toThrow(/invalid BOL item in backup: BOL item found flag must be 0 or 1\./);
+    expect(() => dst.restoreAll(withItem((rows) => { rows[1].picked = 2; })))
+      .toThrow(/invalid BOL item in backup: BOL item picked flag must be 0 or 1\./);
+    expect(dst.getBolByNumber('BOL-KEEP')).not.toBeNull();
+    expect(dst.getBolByNumber('BOL-00093')).toBeNull();
+  });
+
+  it('rejects a negative, fractional or text position', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withItem((rows) => { rows[1].position = -1; })))
+      .toThrow(/invalid BOL item in backup: BOL item position must be a whole number of 0 or more\./);
+    expect(() => dst.restoreAll(withItem((rows) => { rows[1].position = 2.5; })))
+      .toThrow(/invalid BOL item in backup: BOL item position must be a whole number of 0 or more\./);
+    expect(() => dst.restoreAll(withItem((rows) => { rows[1].position = 'garbage'; })))
+      .toThrow(/invalid BOL item in backup: BOL item position must be a whole number of 0 or more\./);
+  });
+
+  it('rejects an orphan or malformed bol id with the gate message, not a raw FK error', () => {
+    const dst = new Store(':memory:');
+    expect(() => dst.restoreAll(withItem((rows) => { rows[1].bol_id = 9999; })))
+      .toThrow(/invalid BOL item in backup: BOL item bol id must match a BOL document in the backup\./);
+    expect(() => dst.restoreAll(withItem((rows) => { rows[1].bol_id = 2.5; })))
+      .toThrow(/invalid BOL item in backup: BOL item bol id must be a positive integer\./);
+  });
+
+  it('a backup with VALID flags still restores, reads back checked and keeps line order', () => {
+    const dst = new Store(':memory:');
+    const dump = withItem((rows) => { rows[1].found = 1; });
+    dst.restoreAll(dump);
+    const bol = dst.getBolByNumber('BOL-00093');
+    expect(bol?.items.map((it) => it.modelDescription)).toEqual(['FIRST', 'SECOND']);
+    expect(bol?.items[0].found).toBe(false);
+    expect(bol?.items[1].found).toBe(true);
+  });
+});
