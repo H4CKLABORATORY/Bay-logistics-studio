@@ -231,3 +231,92 @@ describe('restoreAll content gate (bay-restore-content-validation)', () => {
     expect(dst.listCatalog('materials')[0].sku).toBe('STL-2');
   });
 });
+
+describe('restoreAll inventory gate (bay-restore-inventory-validation)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    const item = src.createInvItem({ sku: 'RT-8', name: 'Round Trip 8', description: '', unit: '', weight: '5', customer: '', project: '' });
+    const loc = src.listLocations()[0];
+    src.recordMovement({ type: 'entry', itemId: item.id!, quantity: 4, toLocationId: loc.id! });
+    src.createPallet('PAL-1', loc.id!, 1, 2, 3);
+    src.createBox('BOX-1', null, loc.id!, 1, 2, 3);
+    return src;
+  }
+
+  it('rejects a warehouse with negative width or a blank name, destination untouched', () => {
+    const dst = seededStore();
+    const dumpW = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpW.warehouses as Record<string, unknown>[])[0].width_m = -5;
+    expect(() => dst.restoreAll(dumpW)).toThrow(/invalid warehouse in backup: widthM must be a number/);
+    const dumpN = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpN.warehouses as Record<string, unknown>[])[0].name = '  ';
+    expect(() => dst.restoreAll(dumpN)).toThrow(/invalid warehouse in backup: Warehouse name is required\./);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+    expect(dst.listWarehouses()[0].widthM).toBe(30);
+  });
+
+  it('rejects a garbage location code, a fractional capacity and a code/fields mismatch', () => {
+    const dst = new Store(':memory:');
+    const dumpC = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpC.inv_locations as Record<string, unknown>[])[0].code = 'bad code!';
+    expect(() => dst.restoreAll(dumpC)).toThrow(/invalid location in backup: Location code must look like/);
+    const dumpCap = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpCap.inv_locations as Record<string, unknown>[])[0].capacity = 2.5;
+    expect(() => dst.restoreAll(dumpCap)).toThrow(/invalid location in backup: Location capacity must be a whole number/);
+    const dumpM = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpM.inv_locations as Record<string, unknown>[])[0].code = 'B-02-03-04';
+    expect(() => dst.restoreAll(dumpM)).toThrow(/invalid location in backup: Location code does not match/);
+    expect(dst.listBols().length).toBe(0);
+  });
+
+  it('rejects an inventory item with a garbage SKU, garbage weight or empty name', () => {
+    const dst = new Store(':memory:');
+    const dumpSku = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpSku.inv_items as Record<string, unknown>[])[0].sku = 'bad sku!';
+    expect(() => dst.restoreAll(dumpSku)).toThrow(/invalid inventory item in backup: SKU may only contain/);
+    const dumpW = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpW.inv_items as Record<string, unknown>[])[0].weight = 'heavy!!';
+    expect(() => dst.restoreAll(dumpW)).toThrow(/invalid inventory item in backup: Weight must be a number/);
+    const dumpN = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpN.inv_items as Record<string, unknown>[])[0].name = '';
+    expect(() => dst.restoreAll(dumpN)).toThrow(/invalid inventory item in backup: Item name is required\./);
+  });
+
+  it('rejects a movement with a fractional quantity or a bad type, with the routes own messages', () => {
+    const dst = new Store(':memory:');
+    const dumpQ = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpQ.inv_movements as Record<string, unknown>[])[0].quantity = 2.5;
+    expect(() => dst.restoreAll(dumpQ)).toThrow(/invalid movement in backup: Quantity must be a whole number greater than 0\./);
+    const dumpT = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpT.inv_movements as Record<string, unknown>[])[0].type = 'teleport';
+    expect(() => dst.restoreAll(dumpT)).toThrow(/invalid movement in backup: Movement type must be entry, exit or move\./);
+  });
+
+  it('rejects a pallet with a non-numeric coordinate and a box with a fractional pallet id', () => {
+    const dst = new Store(':memory:');
+    const dumpP = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpP.inv_pallets as Record<string, unknown>[])[0].x = 'inf';
+    expect(() => dst.restoreAll(dumpP)).toThrow(/invalid pallet in backup: Pallet x coordinate must be a finite number\./);
+    const dumpB = seededStore().dumpAll() as Record<string, unknown>;
+    (dumpB.inv_boxes as Record<string, unknown>[])[0].pallet_id = 2.5;
+    expect(() => dst.restoreAll(dumpB)).toThrow(/invalid box in backup: Box pallet id must be a positive integer when given\./);
+  });
+
+  it('a backup with other VALID inventory content still restores and reads back', () => {
+    const dst = new Store(':memory:');
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    (dump.inv_items as Record<string, unknown>[])[0].sku = 'RT-9';
+    (dump.warehouses as Record<string, unknown>[])[0].width_m = 45;
+    dst.restoreAll(dump);
+    expect(dst.listInvItems('RT-9').length).toBe(1);
+    expect(dst.listWarehouses()[0].widthM).toBe(45);
+    const loc = dst.listLocations()[0];
+    const item = dst.listInvItems('RT-9')[0];
+    expect(dst.getStockQty(item.id!, loc.id!)).toBe(4);
+  });
+});

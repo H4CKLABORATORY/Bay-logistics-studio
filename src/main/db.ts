@@ -13,7 +13,8 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateCatalogRecord } from '../shared/validation';
+import { validateAppSettings, validateBol, validateCatalogRecord, validateFiniteCoords, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateWarehouseDims } from '../shared/validation';
+import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
 
@@ -1056,6 +1057,103 @@ export class Store {
         if (catErrors.length) {
           throw new Error(`Backup rejected: invalid catalog record in backup: ${catErrors.join(' ')}`);
         }
+      }
+    }
+    // The same bypass existed for INVENTORY, which the content gate above
+    // left only with the whitelist: measured against the real Store, a
+    // warehouse with width -5 or a blank name, a location with code
+    // 'bad code!', capacity 2.5 or -5, or a code that disagrees with its
+    // own zone/aisle/shelf/position, an item with SKU 'bad sku!', a
+    // garbage weight or an empty name, a movement with quantity 2.5 and
+    // a pallet with a non-numeric x all restored verbatim and read back
+    // verbatim — every one rejected by the normal create routes. (Five
+    // more corrupt values — warehouse_id -3, movement item_id -3 and
+    // type 'teleport', pallet location_id -3, box pallet_id 2.5 — were
+    // stopped only by raw FK/CHECK errors inside the transaction; the
+    // gates below reject them up front with the routes' own messages.)
+    // Run the create routes' validators here, BEFORE the transaction
+    // opens, mapping each row snake_case -> the validator's input shape
+    // exactly as the BOL gate above maps its rows. Inventory tables are
+    // OPTIONAL in a backup (pre-Phase-4 dumps omit them), so an absent
+    // table is skipped, never rejected. inv_stock and inv_history stay
+    // whitelist-only, declared: no create-route validator exists for a
+    // stock row (its quantity is bounded by the schema CHECK) and
+    // history rows are free-text audit records.
+    const invRows = (t: string): Record<string, unknown>[] =>
+      (Array.isArray(dump[t]) ? (dump[t] as Record<string, unknown>[]) : []);
+    for (const row of invRows('warehouses')) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const whErrors = validateWarehouseDims({
+        name: row.name as string, widthM: row.width_m as number,
+        depthM: row.depth_m as number, heightM: row.height_m as number,
+      });
+      if (whErrors.length) {
+        throw new Error(`Backup rejected: invalid warehouse in backup: ${whErrors.join(' ')}`);
+      }
+    }
+    for (const row of invRows('inv_locations')) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const locErrors: string[] = [...validateLocationCode(row.code)];
+      if (!Number.isInteger(row.warehouse_id) || (row.warehouse_id as number) <= 0) {
+        locErrors.push('A valid warehouse is required.');
+      }
+      locErrors.push(...validateLocationCapacity(row.capacity));
+      const parsedLoc = parseLocationCode(String(row.code ?? ''));
+      if (parsedLoc && (parsedLoc.aisle !== row.aisle || parsedLoc.shelf !== row.shelf
+        || parsedLoc.position !== row.position
+        || parsedLoc.zone !== String(row.zone ?? '').toUpperCase())) {
+        locErrors.push('Location code does not match its zone/aisle/shelf/position.');
+      }
+      for (const k of ['x', 'y', 'z'] as const) {
+        if (typeof row[k] !== 'number' || !Number.isFinite(row[k] as number)) {
+          locErrors.push(`Location ${k} coordinate must be a number.`);
+        }
+      }
+      if (locErrors.length) {
+        throw new Error(`Backup rejected: invalid location in backup: ${locErrors.join(' ')}`);
+      }
+    }
+    for (const row of invRows('inv_items')) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const itemErrors = validateInvItem({
+        sku: row.sku as string, name: row.name as string, weight: row.weight as string,
+      });
+      if (itemErrors.length) {
+        throw new Error(`Backup rejected: invalid inventory item in backup: ${itemErrors.join(' ')}`);
+      }
+    }
+    for (const row of invRows('inv_movements')) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const movErrors = validateMovementInput({
+        type: row.type as 'entry' | 'exit' | 'move',
+        itemId: row.item_id as number, quantity: row.quantity as number,
+        fromLocationId: (row.from_location_id as number | null) ?? null,
+        toLocationId: (row.to_location_id as number | null) ?? null,
+        bolId: (row.bol_id as number | null) ?? null,
+      });
+      if (movErrors.length) {
+        throw new Error(`Backup rejected: invalid movement in backup: ${movErrors.join(' ')}`);
+      }
+    }
+    for (const row of invRows('inv_pallets')) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const palletErrors: string[] = [];
+      if (typeof row.code !== 'string' || !row.code.trim()) palletErrors.push('Pallet code is required.');
+      palletErrors.push(...validateFiniteCoords('Pallet', row.x, row.y, row.z));
+      palletErrors.push(...validateOptionalPositiveId('Pallet location id', row.location_id));
+      if (palletErrors.length) {
+        throw new Error(`Backup rejected: invalid pallet in backup: ${palletErrors.join(' ')}`);
+      }
+    }
+    for (const row of invRows('inv_boxes')) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const boxErrors: string[] = [];
+      if (typeof row.code !== 'string' || !row.code.trim()) boxErrors.push('Box code is required.');
+      boxErrors.push(...validateFiniteCoords('Box', row.x, row.y, row.z));
+      boxErrors.push(...validateOptionalPositiveId('Box pallet id', row.pallet_id));
+      boxErrors.push(...validateOptionalPositiveId('Box location id', row.location_id));
+      if (boxErrors.length) {
+        throw new Error(`Backup rejected: invalid box in backup: ${boxErrors.join(' ')}`);
       }
     }
     const present = (t: string) => Array.isArray(dump[t]);
