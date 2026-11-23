@@ -354,3 +354,38 @@ export function validateDisplaySettings(settings: unknown): string[] {
   }
   return errors;
 }
+
+/** The whole AppSettings object under EVERY gate settings:set applies —
+ *  the brandName text check plus numbering, print, company, backups and
+ *  display — as one pure function. settings:set runs the gates one by one
+ *  in its handler; the backup restore path (Store.restoreAll) inserted
+ *  the settings rows verbatim, bypassing all of them, so a crafted or
+ *  corrupt backup could restore settings that settings:set itself would
+ *  never accept (probe measured 6/6 against the real Store): a non-JSON
+ *  'app' value makes every later getSettings THROW in JSON.parse, a
+ *  numeric company name makes getSettings throw on .trim, a null backups
+ *  block and garbage units / dateFormat / theme / numbering values are
+ *  stored verbatim and degrade their consumers exactly as the sister
+ *  pieces measured. restoreAll runs this gate on the parsed 'app' row
+ *  BEFORE its transaction opens, so a rejected backup leaves the
+ *  destination untouched. No new rules live here: the messages are the
+ *  sister gates' own, in the handler's order. */
+export function validateAppSettings(settings: unknown): string[] {
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+    return ['Settings must be an object.'];
+  }
+  const s = settings as {
+    brandName?: unknown; numbering?: unknown; print?: unknown;
+    company?: unknown; backups?: unknown;
+  };
+  if (typeof s.brandName !== 'string') {
+    return ['Brand name must be text.'];
+  }
+  const errors: string[] = [];
+  errors.push(...validateNumberingSettings(s.numbering));
+  errors.push(...validatePrintSettings(s.print));
+  errors.push(...validateCompanySettings(s.company));
+  errors.push(...validateBackupsSettings(s.backups));
+  errors.push(...validateDisplaySettings(settings));
+  return errors;
+}

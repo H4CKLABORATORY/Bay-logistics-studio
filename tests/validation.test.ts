@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings } from '../src/shared/validation';
+import { validateAppSettings, validateBackupsSettings, validateBol, validateCatalogRecord, validateCompanySettings, validateDisplaySettings } from '../src/shared/validation';
 import { validateInvItem } from '../src/shared/inventory';
 import { blankBol, DEFAULT_SETTINGS } from '../src/shared/types';
 
@@ -337,5 +337,23 @@ describe('validateDisplaySettings', () => {
     }
     expect(validateDisplaySettings('garbage')).toEqual(['Display settings must be an object.']);
     expect(validateDisplaySettings(null)).toEqual(['Display settings must be an object.']);
+  });
+});
+
+describe('validateAppSettings (aggregate gate for the restore path)', () => {
+  it('accepts the house defaults and a fully valid settings object', () => {
+    expect(validateAppSettings(DEFAULT_SETTINGS)).toEqual([]);
+  });
+
+  it('rejects a non-object and a non-text brandName, like settings:set', () => {
+    expect(validateAppSettings('garbage')).toEqual(['Settings must be an object.']);
+    expect(validateAppSettings(null)).toEqual(['Settings must be an object.']);
+    expect(validateAppSettings({ ...DEFAULT_SETTINGS, brandName: 42 })).toEqual(['Brand name must be text.']);
+  });
+
+  it('surfaces the sister gates: one corrupt block is enough to reject', () => {
+    expect(validateAppSettings({ ...DEFAULT_SETTINGS, theme: 'garbage' })).toEqual(['Theme must be light or dark.']);
+    expect(validateAppSettings({ ...DEFAULT_SETTINGS, backups: null })).toEqual(['Backups settings must be an object.']);
+    expect(validateAppSettings({ ...DEFAULT_SETTINGS, company: { ...DEFAULT_SETTINGS.company, name: 123 } })).toEqual(['Company name must be text.']);
   });
 });

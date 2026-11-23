@@ -62,3 +62,70 @@ describe('restoreAll column whitelist (Phase 8)', () => {
     expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
   });
 });
+
+describe('restoreAll settings gate (bay-restore-settings-validation)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    return src;
+  }
+
+  function withSettings(dump: Record<string, unknown>, mutate: (s: Record<string, unknown>) => void, raw?: string): Record<string, unknown> {
+    const rows = dump.settings as Record<string, unknown>[];
+    const idx = rows.findIndex((r) => r.key === 'app');
+    if (raw !== undefined) {
+      rows[idx] = { ...rows[idx], value: raw };
+    } else {
+      const s = JSON.parse(rows[idx].value as string) as Record<string, unknown>;
+      mutate(s);
+      rows[idx] = { ...rows[idx], value: JSON.stringify(s) };
+    }
+    return dump;
+  }
+
+  it('rejects a non-JSON settings value and leaves the destination untouched', () => {
+    const dst = seededStore();
+    const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, () => {}, 'not json{{{');
+    expect(() => dst.restoreAll(dump)).toThrow(/settings "app" value is not valid JSON/);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+    expect(dst.getSettings().brandName).toBe('Logistics Studio');
+  });
+
+  it('rejects garbage display scalars that settings:set would never accept', () => {
+    const dst = new Store(':memory:');
+    const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => { s.theme = 'garbage'; });
+    expect(() => dst.restoreAll(dump)).toThrow(/invalid settings in backup: Theme must be light or dark\./);
+    expect(dst.listBols().length).toBe(0);
+  });
+
+  it('rejects a numeric company name (the value that makes getSettings throw)', () => {
+    const dst = new Store(':memory:');
+    const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => {
+      s.company = { ...(s.company as Record<string, unknown>), name: 123 };
+    });
+    expect(() => dst.restoreAll(dump)).toThrow(/invalid settings in backup/);
+  });
+
+  it('rejects a null backups block', () => {
+    const dst = new Store(':memory:');
+    const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => { s.backups = null; });
+    expect(() => dst.restoreAll(dump)).toThrow(/invalid settings in backup: Backups settings must be an object\./);
+  });
+
+  it('a backup with other VALID settings values still restores and reads back', () => {
+    const dst = new Store(':memory:');
+    const dump = withSettings(seededStore().dumpAll() as Record<string, unknown>, (s) => {
+      s.theme = 'dark'; s.units = 'metric'; s.brandName = 'Other Co';
+    });
+    dst.restoreAll(dump);
+    const got = dst.getSettings();
+    expect(got.theme).toBe('dark');
+    expect(got.units).toBe('metric');
+    expect(got.brandName).toBe('Other Co');
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+  });
+});

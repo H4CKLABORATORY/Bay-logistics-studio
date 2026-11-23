@@ -13,6 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
+import { validateAppSettings } from '../shared/validation';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
 
@@ -972,6 +973,30 @@ export class Store {
       ...Object.keys(CATALOG_TABLES)];
     for (const t of required) {
       if (!Array.isArray(dump[t])) throw new Error(`Backup is missing table "${t}"`);
+    }
+    // The settings table carries the whole AppSettings object as JSON
+    // text in its 'app' row. Inserting it verbatim would bypass every
+    // gate settings:set applies (brandName, numbering, print, company,
+    // backups, display) — and a value that is not valid JSON, or whose
+    // company name is not text, makes every later getSettings throw.
+    // Run the same gates here, BEFORE the transaction opens, so a
+    // rejected backup leaves the destination untouched. Other settings
+    // keys are inert (only 'app' is ever read) and stay untouched.
+    for (const row of dump.settings as Record<string, unknown>[]) {
+      if (!row || typeof row !== 'object' || Array.isArray(row) || row.key !== 'app') continue;
+      if (typeof row.value !== 'string') {
+        throw new Error('Backup rejected: settings "app" value must be text.');
+      }
+      let parsedSettings: unknown;
+      try {
+        parsedSettings = JSON.parse(row.value);
+      } catch {
+        throw new Error('Backup rejected: settings "app" value is not valid JSON.');
+      }
+      const settingsErrors = validateAppSettings(parsedSettings);
+      if (settingsErrors.length) {
+        throw new Error(`Backup rejected: invalid settings in backup: ${settingsErrors.join(' ')}`);
+      }
     }
     const present = (t: string) => Array.isArray(dump[t]);
     // Parent-first insert order.
