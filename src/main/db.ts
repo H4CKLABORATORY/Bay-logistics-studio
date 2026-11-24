@@ -1131,6 +1131,23 @@ export class Store {
         throw new Error(`Backup rejected: invalid warehouse in backup: ${whErrors.join(' ')}`);
       }
     }
+    // The location gate below validates each row's SHAPE, but not its
+    // warehouse REFERENCE - measured against the real Store (pieza
+    // bay-restore-structure-references), a location whose warehouse_id
+    // matched no warehouse in the backup fell only to a raw "FOREIGN KEY
+    // constraint failed" inside the transaction, and the same held for a
+    // pallet's location_id and a box's pallet_id / location_id. Those
+    // foreign keys declare no cascade, so a referenced warehouse,
+    // location or pallet can never be deleted afterwards: no backup the
+    // house produces can carry one dangling. Require every structure
+    // reference to match a row IN THE BACKUP, the same treatment the
+    // stock and movement gates give their references; a null pallet/box
+    // link is the unassigned state the house itself writes and stays
+    // allowed. When the parent table is absent from the dump (legacy
+    // partial backups), that check is skipped rather than guessed.
+    const locWarehouseIds = Array.isArray(dump.warehouses)
+      ? new Set<unknown>(invRows('warehouses').map((r) => (r && typeof r === 'object' ? r.id : undefined)))
+      : null;
     for (const row of invRows('inv_locations')) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
       const locErrors: string[] = [...validateLocationCode(row.code)];
@@ -1138,6 +1155,10 @@ export class Store {
         locErrors.push('A valid warehouse is required.');
       }
       locErrors.push(...validateLocationCapacity(row.capacity));
+      if (locWarehouseIds && Number.isInteger(row.warehouse_id) && (row.warehouse_id as number) > 0
+        && !locWarehouseIds.has(row.warehouse_id)) {
+        locErrors.push('Location warehouse id must match a warehouse in the backup.');
+      }
       const parsedLoc = parseLocationCode(String(row.code ?? ''));
       if (parsedLoc && (parsedLoc.aisle !== row.aisle || parsedLoc.shelf !== row.shelf
         || parsedLoc.position !== row.position
@@ -1210,12 +1231,22 @@ export class Store {
         throw new Error(`Backup rejected: invalid movement in backup: ${movErrors.join(' ')}`);
       }
     }
+    const structLocationIds = Array.isArray(dump.inv_locations)
+      ? new Set<unknown>(invRows('inv_locations').map((r) => (r && typeof r === 'object' ? r.id : undefined)))
+      : null;
+    const structPalletIds = Array.isArray(dump.inv_pallets)
+      ? new Set<unknown>(invRows('inv_pallets').map((r) => (r && typeof r === 'object' ? r.id : undefined)))
+      : null;
     for (const row of invRows('inv_pallets')) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
       const palletErrors: string[] = [];
       if (typeof row.code !== 'string' || !row.code.trim()) palletErrors.push('Pallet code is required.');
       palletErrors.push(...validateFiniteCoords('Pallet', row.x, row.y, row.z));
       palletErrors.push(...validateOptionalPositiveId('Pallet location id', row.location_id));
+      if (structLocationIds && Number.isInteger(row.location_id) && (row.location_id as number) > 0
+        && !structLocationIds.has(row.location_id)) {
+        palletErrors.push('Pallet location id must match a location in the backup.');
+      }
       if (palletErrors.length) {
         throw new Error(`Backup rejected: invalid pallet in backup: ${palletErrors.join(' ')}`);
       }
@@ -1227,6 +1258,14 @@ export class Store {
       boxErrors.push(...validateFiniteCoords('Box', row.x, row.y, row.z));
       boxErrors.push(...validateOptionalPositiveId('Box pallet id', row.pallet_id));
       boxErrors.push(...validateOptionalPositiveId('Box location id', row.location_id));
+      if (structPalletIds && Number.isInteger(row.pallet_id) && (row.pallet_id as number) > 0
+        && !structPalletIds.has(row.pallet_id)) {
+        boxErrors.push('Box pallet id must match a pallet in the backup.');
+      }
+      if (structLocationIds && Number.isInteger(row.location_id) && (row.location_id as number) > 0
+        && !structLocationIds.has(row.location_id)) {
+        boxErrors.push('Box location id must match a location in the backup.');
+      }
       if (boxErrors.length) {
         throw new Error(`Backup rejected: invalid box in backup: ${boxErrors.join(' ')}`);
       }

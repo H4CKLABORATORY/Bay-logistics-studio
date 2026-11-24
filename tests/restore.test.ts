@@ -870,3 +870,72 @@ describe('restoreAll movement references (bay-restore-movement-references)', () 
     expect(list[0].quantity).toBe(4);
   });
 });
+
+describe('restoreAll structure references (bay-restore-structure-references)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    return src;
+  }
+
+  function sentinelDst(): Store {
+    const dst = new Store(':memory:');
+    dst.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-77777', shipFrom: 'Sentinel',
+      deliveryAddress: '9 Sentinel St', requestBy: 'Sam',
+      items: [{ quantity: 1, modelDescription: 'S', rrNumber: '7', weight: '1' }],
+    });
+    return dst;
+  }
+
+  it('rejects a location whose warehouse is not in the backup, destination intact', () => {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    (dump.inv_locations as Record<string, unknown>[])[0].warehouse_id = 999;
+    const dst = sentinelDst();
+    expect(() => dst.restoreAll(dump))
+      .toThrow(/Location warehouse id must match a warehouse in the backup/);
+    expect(dst.getBolByNumber('BOL-77777')).not.toBeNull();
+    expect(dst.getBolByNumber('BOL-00091')).toBeNull();
+    expect(dst.listLocations()[0].warehouseId).toBe(1);
+  });
+
+  it('rejects a pallet whose location is not in the backup and a box whose pallet or location is not in the backup', () => {
+    const dumpPallet = seededStore().dumpAll() as Record<string, unknown>;
+    dumpPallet.inv_pallets = [{ id: 501, code: 'PLT-1', location_id: 999, x: 0, y: 0, z: 0 }];
+    const dstPallet = sentinelDst();
+    expect(() => dstPallet.restoreAll(dumpPallet))
+      .toThrow(/Pallet location id must match a location in the backup/);
+    expect(dstPallet.getBolByNumber('BOL-77777')).not.toBeNull();
+    expect(dstPallet.listPallets()).toEqual([]);
+
+    const dumpBoxPallet = seededStore().dumpAll() as Record<string, unknown>;
+    dumpBoxPallet.inv_boxes = [{ id: 601, code: 'BOX-1', pallet_id: 999, location_id: null, x: 0, y: 0, z: 0 }];
+    expect(() => sentinelDst().restoreAll(dumpBoxPallet))
+      .toThrow(/Box pallet id must match a pallet in the backup/);
+
+    const dumpBoxLoc = seededStore().dumpAll() as Record<string, unknown>;
+    dumpBoxLoc.inv_boxes = [{ id: 601, code: 'BOX-1', pallet_id: null, location_id: 999, x: 0, y: 0, z: 0 }];
+    expect(() => sentinelDst().restoreAll(dumpBoxLoc))
+      .toThrow(/Box location id must match a location in the backup/);
+  });
+
+  it('restores a pallet and box that point at rows present in the backup', () => {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    const locs = dump.inv_locations as Record<string, unknown>[];
+    dump.inv_pallets = [{ id: 501, code: 'PLT-1', location_id: locs[0].id, x: 0, y: 0, z: 0 }];
+    dump.inv_boxes = [{ id: 601, code: 'BOX-1', pallet_id: 501, location_id: locs[0].id, x: 0, y: 0, z: 0 }];
+    const dst = sentinelDst();
+    dst.restoreAll(dump);
+    const pallets = dst.listPallets();
+    expect(pallets).toHaveLength(1);
+    expect(pallets[0].locationId).toBe(locs[0].id);
+    const boxes = dst.listBoxes();
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].palletId).toBe(501);
+    expect(boxes[0].locationId).toBe(locs[0].id);
+  });
+});
