@@ -216,6 +216,27 @@ describe('search treats % and _ literally (LIKE escape)', () => {
     expect(store.listCatalog('projects', '').find((r) => r.id === strCust.id)?.customer_id).toBeNull();
   });
 
+  it('catalogs: a project pointing at a missing customer is rejected up front, create and update', () => {
+    const store = new Store(':memory:');
+    // Measured sonda (pieza bay-catalog-project-customer-reference-live):
+    // customer_id 999 fell only to the raw "FOREIGN KEY constraint failed"
+    // on both routes; the validator checks the id's shape, not existence.
+    expect(() => store.createCatalog('projects', { name: 'Ghost', customer_id: 999, description: '' }))
+      .toThrowError('Customer id 999 not found');
+    expect(store.listCatalog('projects', '')).toHaveLength(0);
+    const cust = store.createCatalog('customers', { name: 'Acme', contact: '', phone: '', email: '', address: '' });
+    const proj = store.createCatalog('projects', { name: 'Real', customer_id: cust.id!, description: '' });
+    expect(() => store.updateCatalog('projects', proj.id!, { name: 'Real', customer_id: 999, description: '' }))
+      .toThrowError('Customer id 999 not found');
+    // The failed update leaves the stored row untouched.
+    expect(store.listCatalog('projects', '').find((r) => r.id === proj.id)?.customer_id).toBe(cust.id);
+    // Controls: a real customer (number or form string) and the
+    // unassigned '' still work on both routes.
+    store.updateCatalog('projects', proj.id!, { name: 'Real', customer_id: String(cust.id) as never, description: '' });
+    store.updateCatalog('projects', proj.id!, { name: 'Real', customer_id: '', description: '' });
+    expect(store.listCatalog('projects', '').find((r) => r.id === proj.id)?.customer_id).toBeNull();
+  });
+
   it('catalogs: _ and % are literal', () => {
     const store = new Store(':memory:');
     store.createCatalog('customers', { name: 'A_B Co', contact: '', phone: '', email: '', address: '' });

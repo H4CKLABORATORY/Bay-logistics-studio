@@ -532,7 +532,28 @@ export class Store {
     return rows.map((r) => ({ ...r }));
   }
 
+  // Reference existence for the one catalog FK (pieza
+  // bay-catalog-project-customer-reference-live): projects.customer_id
+  // is a real FOREIGN KEY to customers(id) and the IPC validator checks
+  // only its SHAPE (positive integer when given) — measured against the
+  // real Store, creating or updating a project with customer_id 999
+  // fell only to the raw "FOREIGN KEY constraint failed", the same
+  // failure the restore gate already rejects in a backup. The live
+  // routes get the same treatment the structure create routes got
+  // (bay-create-structure-references): check the reference against the
+  // live database BEFORE writing, with that piece's message shape. The
+  // unassigned value the Catalogs form sends ('' / null / absent,
+  // normalized to NULL by catalogColumnValue) stays allowed.
+  private checkProjectCustomer(kind: CatalogKind, rec: CatalogRecord): void {
+    if (kind !== 'projects') return;
+    const cid = catalogColumnValue('customer_id', rec.customer_id);
+    if (cid === null) return;
+    const found = this.db.prepare(`SELECT id FROM customers WHERE id = ?`).get(cid);
+    if (!found) throw new Error(`Customer id ${cid} not found`);
+  }
+
   createCatalog(kind: CatalogKind, rec: CatalogRecord): CatalogRecord {
+    this.checkProjectCustomer(kind, rec);
     const cols = CATALOG_TABLES[kind].columns;
     const placeholders = cols.map(() => '?').join(', ');
     const info = this.db.prepare(`INSERT INTO ${kind} (${cols.join(', ')}) VALUES (${placeholders})`)
@@ -541,6 +562,7 @@ export class Store {
   }
 
   updateCatalog(kind: CatalogKind, id: number, rec: CatalogRecord): void {
+    this.checkProjectCustomer(kind, rec);
     const cols = CATALOG_TABLES[kind].columns;
     const setClause = cols.map((c) => `${c} = ?`).join(', ');
     this.db.prepare(`UPDATE ${kind} SET ${setClause} WHERE id = ?`)
