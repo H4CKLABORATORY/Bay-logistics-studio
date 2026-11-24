@@ -579,6 +579,19 @@ export class Store {
   }
 
   createWarehouse(name: string, widthM: number, depthM: number, heightM: number): Warehouse {
+    // Unique-key duplicates (pieza bay-create-unique-duplicates):
+    // warehouses.name, inv_locations.code, inv_items.sku,
+    // inv_pallets.code and inv_boxes.code are the schema's UNIQUE keys
+    // on the live create routes, and none of them was checked up
+    // front — measured against the real Store, creating any of the
+    // five twice fell only to the raw "UNIQUE constraint failed: ..."
+    // inside the INSERT. createUser already translates that same
+    // error for usernames ("is already taken."); give these five the
+    // same treatment BEFORE inserting, with the restore gate's labels.
+    // The comparison is exact, like SQLite's own UNIQUE on these
+    // columns (no COLLATE NOCASE): a case variant is a different
+    // value for the schema and for these routes, and stays allowed.
+    if (this.db.prepare(`SELECT id FROM warehouses WHERE name = ?`).get(name)) throw new Error(`Warehouse name "${name}" is already taken.`);
     const info = this.db.prepare(`INSERT INTO warehouses (name, width_m, depth_m, height_m) VALUES (?, ?, ?, ?)`).run(name, widthM, depthM, heightM);
     const w = this.getWarehouse(Number(info.lastInsertRowid));
     if (!w) throw new Error('Failed to read back warehouse');
@@ -634,6 +647,8 @@ export class Store {
     // against the live database before inserting; give the three
     // structure create routes that same treatment, with its messages.
     if (!this.getWarehouse(loc.warehouseId)) throw new Error(`Warehouse id ${loc.warehouseId} not found`);
+    // Unique-key duplicate (pieza bay-create-unique-duplicates, see createWarehouse).
+    if (this.getLocationByCode(loc.code)) throw new Error(`Location code "${loc.code}" is already taken.`);
     const info = this.db.prepare(
       `INSERT INTO inv_locations (warehouse_id, code, zone, aisle, shelf, position, x, y, z, capacity)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -662,6 +677,8 @@ export class Store {
   }
 
   createInvItem(it: Omit<InvItem, 'id' | 'createdAt'>): InvItem {
+    // Unique-key duplicate (pieza bay-create-unique-duplicates, see createWarehouse).
+    if (this.db.prepare(`SELECT id FROM inv_items WHERE sku = ?`).get(it.sku)) throw new Error(`Inventory item SKU "${it.sku}" is already taken.`);
     const info = this.db.prepare(
       `INSERT INTO inv_items (sku, name, description, unit, weight, customer, project) VALUES (?, ?, ?, ?, ?, ?, ?)`,
     ).run(it.sku, it.name, it.description ?? '', it.unit ?? '', it.weight ?? '', it.customer ?? '', it.project ?? '');
@@ -685,6 +702,8 @@ export class Store {
     // createLocation): a null location is the unassigned state the
     // house itself writes and stays allowed.
     if (locationId != null && !this.getLocation(locationId)) throw new Error(`Location id ${locationId} not found`);
+    // Unique-key duplicate (pieza bay-create-unique-duplicates, see createWarehouse).
+    if (this.db.prepare(`SELECT id FROM inv_pallets WHERE code = ?`).get(code)) throw new Error(`Pallet code "${code}" is already taken.`);
     const info = this.db.prepare(`INSERT INTO inv_pallets (code, location_id, x, y, z) VALUES (?, ?, ?, ?, ?)`).run(code, locationId, x, y, z);
     const row = this.db.prepare(`SELECT * FROM inv_pallets WHERE id = ?`).get(Number(info.lastInsertRowid)) as Record<string, unknown>;
     return { id: row.id as number, code: String(row.code), locationId: (row.location_id as number | null) ?? null, x: row.x as number, y: row.y as number, z: row.z as number };
@@ -705,6 +724,8 @@ export class Store {
     // createLocation): null pallet/location stay allowed.
     if (palletId != null && !this.getPallet(palletId)) throw new Error(`Pallet id ${palletId} not found`);
     if (locationId != null && !this.getLocation(locationId)) throw new Error(`Location id ${locationId} not found`);
+    // Unique-key duplicate (pieza bay-create-unique-duplicates, see createWarehouse).
+    if (this.db.prepare(`SELECT id FROM inv_boxes WHERE code = ?`).get(code)) throw new Error(`Box code "${code}" is already taken.`);
     const info = this.db.prepare(`INSERT INTO inv_boxes (code, pallet_id, location_id, x, y, z) VALUES (?, ?, ?, ?, ?, ?)`).run(code, palletId, locationId, x, y, z);
     const row = this.db.prepare(`SELECT * FROM inv_boxes WHERE id = ?`).get(Number(info.lastInsertRowid)) as Record<string, unknown>;
     return { id: row.id as number, code: String(row.code), palletId: (row.pallet_id as number | null) ?? null, locationId: (row.location_id as number | null) ?? null, x: row.x as number, y: row.y as number, z: row.z as number };

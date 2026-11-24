@@ -227,3 +227,75 @@ describe('create structure references (bay-create-structure-references)', () => 
     expect(store.getBox(box.id!)?.code).toBe('BOX-REFS');
   });
 });
+
+describe('create unique duplicates (bay-create-unique-duplicates)', () => {
+  // The five inventory UNIQUE keys (warehouses.name, inv_locations.code,
+  // inv_items.sku, inv_pallets.code, inv_boxes.code) were not checked on
+  // the live create routes: measured against the real Store, a second
+  // create with the same value fell only to the raw "UNIQUE constraint
+  // failed: ...". createUser already gives usernames the "is already
+  // taken." treatment; these tests pin the same for the five keys.
+  function seeded() {
+    const store = freshStore();
+    const wh = store.createWarehouse('Dup Warehouse', 30, 20, 6);
+    const loc = store.createLocation({
+      warehouseId: wh.id!, code: 'E-03-04-05', zone: 'E', aisle: 3, shelf: 4, position: 5,
+      x: 0, y: 0, z: 0, capacity: 10,
+    });
+    return { store, wh, loc };
+  }
+
+  it('rejects a duplicate warehouse name, inserting nothing', () => {
+    const { store } = seeded();
+    const before = store.listWarehouses().length;
+    expect(() => store.createWarehouse('Dup Warehouse', 10, 10, 3)).toThrow('Warehouse name "Dup Warehouse" is already taken.');
+    expect(store.listWarehouses().length).toBe(before);
+  });
+
+  it('rejects a duplicate location code, inserting nothing', () => {
+    const { store, wh } = seeded();
+    const before = store.listLocations().length;
+    expect(() => store.createLocation({
+      warehouseId: wh.id!, code: 'E-03-04-05', zone: 'E', aisle: 9, shelf: 9, position: 9,
+      x: 0, y: 0, z: 0, capacity: 10,
+    })).toThrow('Location code "E-03-04-05" is already taken.');
+    expect(store.listLocations().length).toBe(before);
+  });
+
+  it('rejects a duplicate inventory item SKU, inserting nothing', () => {
+    const { store } = seeded();
+    makeItem(store, 'DUP-SKU');
+    const before = store.listInvItems().length;
+    expect(() => makeItem(store, 'DUP-SKU')).toThrow('Inventory item SKU "DUP-SKU" is already taken.');
+    expect(store.listInvItems().length).toBe(before);
+  });
+
+  it('rejects a duplicate pallet code, inserting nothing', () => {
+    const { store, loc } = seeded();
+    store.createPallet('PAL-DUP', loc.id!, 0, 0, 0);
+    const before = store.listPallets().length;
+    expect(() => store.createPallet('PAL-DUP', null, 0, 0, 0)).toThrow('Pallet code "PAL-DUP" is already taken.');
+    expect(store.listPallets().length).toBe(before);
+  });
+
+  it('rejects a duplicate box code, inserting nothing', () => {
+    const { store } = seeded();
+    store.createBox('BOX-DUP', null, null, 0, 0, 0);
+    const before = store.listBoxes().length;
+    expect(() => store.createBox('BOX-DUP', null, null, 0, 0, 0)).toThrow('Box code "BOX-DUP" is already taken.');
+    expect(store.listBoxes().length).toBe(before);
+  });
+
+  it('keeps distinct values and case variants working (exact UNIQUE semantics)', () => {
+    const { store, wh } = seeded();
+    // warehouses.name has no COLLATE NOCASE: a case variant is a
+    // different name for the schema, as the restore gate already pins.
+    const variant = store.createWarehouse('dup warehouse', 30, 20, 6);
+    expect(variant.name).toBe('dup warehouse');
+    const loc2 = store.createLocation({
+      warehouseId: wh.id!, code: 'F-03-04-05', zone: 'F', aisle: 3, shelf: 4, position: 5,
+      x: 0, y: 0, z: 0, capacity: 10,
+    });
+    expect(loc2.code).toBe('F-03-04-05');
+  });
+});
