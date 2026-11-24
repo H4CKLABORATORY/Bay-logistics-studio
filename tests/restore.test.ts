@@ -411,6 +411,21 @@ describe('restoreAll templates gate (bay-restore-templates-validation)', () => {
     expect(w.has_delivery_receipt).toBe(1);
   });
 
+  it('rejects a backup missing a template and an empty templates array, destination untouched', () => {
+    const dst = seededStore();
+    const dumpSub = seededStore().dumpAll() as Record<string, unknown>;
+    dumpSub.templates = (dumpSub.templates as Record<string, unknown>[]).filter((r) => r.key !== 'delivery');
+    expect(() => dst.restoreAll(dumpSub))
+      .toThrow(/invalid template in backup: Template "delivery" is missing from the backup\./);
+    const dumpEmpty = seededStore().dumpAll() as Record<string, unknown>;
+    dumpEmpty.templates = [];
+    expect(() => dst.restoreAll(dumpEmpty))
+      .toThrow(/invalid template in backup: Template "warehouse" is missing from the backup\./);
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+    expect(dst.listTemplates().length).toBe(7);
+    expect(dst.listTemplates().find((r) => r.key === 'delivery')!.name).toBe('Delivery');
+  });
+
   it('a backup with other VALID template content still restores and reads back', () => {
     const dst = new Store(':memory:');
     const dump = withTemplate((t) => {

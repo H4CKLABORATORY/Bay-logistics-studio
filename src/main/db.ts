@@ -1245,6 +1245,25 @@ export class Store {
         throw new Error(`Backup rejected: invalid template in backup: ${tplErrors.join(' ')}`);
       }
     }
+    // The per-row gate above still let a backup carrying only a SUBSET
+    // of the templates through (pieza bay-restore-templates-complete-set):
+    // measured against the real Store, a backup whose templates array
+    // held only the valid 'warehouse' row restored with no error and
+    // left the destination with 1 of the 7 templates (an empty array
+    // left 0), and updateTemplate('delivery', ...) then failed with
+    // "Template delivery not found" — the restore transaction deletes
+    // every template row and inserts only what the backup carries,
+    // and nothing re-seeds afterwards. The templates table is a fixed
+    // seeded set: the Store seeds exactly the BASE_TEMPLATES keys on
+    // creation and no route deletes a template, so no backup the house
+    // itself produces can be missing one. Require the complete set
+    // here, BEFORE the transaction opens, so a rejected backup leaves
+    // the destination untouched.
+    for (const t of BASE_TEMPLATES) {
+      if (!seenTemplateKeys.has(t.key)) {
+        throw new Error(`Backup rejected: invalid template in backup: Template "${t.key}" is missing from the backup.`);
+      }
+    }
     // The same bypass existed for the two HISTORY tables, the last
     // tables restoreAll left whitelist-only: measured against the
     // real Store, a bol_history row with bol_id 2.5 / -3 / 'garbage',
