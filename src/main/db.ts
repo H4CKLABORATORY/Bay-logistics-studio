@@ -404,6 +404,19 @@ export class Store {
   }
 
   createBol(doc: BolDocument, actor = ''): BolDocument {
+    // Unique-key duplicate (pieza bay-bol-number-duplicate-live):
+    // bol_documents.bol_number is UNIQUE and this route (also used by
+    // duplicateBol) never checked it up front — measured against the
+    // real Store, a second create, a duplicate or an update to another
+    // BOL's number fell only to the raw "UNIQUE constraint failed:
+    // bol_documents.bol_number". The automatic numbering already skips
+    // used numbers (usedBolNumbers/allocateBolNumber); a MANUAL number
+    // gets the same clear rejection the other live create routes give
+    // their UNIQUE keys ("is already taken."), BEFORE inserting.
+    // Comparison is exact, like SQLite's UNIQUE on this column (no
+    // COLLATE NOCASE): a case variant is a different number and stays
+    // allowed. getBolByNumber is the existing reader for this check.
+    if (this.getBolByNumber(doc.bolNumber)) throw new Error(`BOL number "${doc.bolNumber}" is already taken.`);
     const now = new Date().toISOString();
     const run = this.db.transaction(() => {
       const info = this.db.prepare(
@@ -433,6 +446,10 @@ export class Store {
   updateBol(id: number, doc: BolDocument, actor = ''): BolDocument {
     const existing = this.getBol(id);
     if (!existing) throw new Error(`BOL id ${id} not found`);
+    // Unique-key duplicate (pieza bay-bol-number-duplicate-live, see
+    // createBol): renaming this BOL to ANOTHER BOL's number is rejected
+    // up front; keeping its own number is not a duplicate.
+    if (doc.bolNumber !== existing.bolNumber && this.getBolByNumber(doc.bolNumber)) throw new Error(`BOL number "${doc.bolNumber}" is already taken.`);
     const now = new Date().toISOString();
     const run = this.db.transaction(() => {
       this.db.prepare(

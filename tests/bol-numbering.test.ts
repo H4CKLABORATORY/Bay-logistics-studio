@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { allocateBolNumber, allocateNumbering, effectiveNextNumber, formatBolNumber, isBolTemplateKey, nextBolPreviews, parseBolNumber, validateNumberingSettings } from '../src/shared/bolNumbering';
 import type { NumberingSettings } from '../src/shared/types';
+import { Store } from '../src/main/db';
+import { blankBol } from '../src/shared/types';
 
 describe('formatBolNumber', () => {
   it('pads with zeroes to the configured length', () => {
@@ -194,5 +196,45 @@ describe('effectiveNextNumber / nextBolPreviews (bay-numbering-per-template-prev
   it('previews honour prefix and padding', () => {
     expect(nextBolPreviews({ mode: 'per-template', prefix: 'WH-', nextNumber: 3, padLength: 3, perTemplateNext: { pickup: 42 } })
       .find((p) => p.template === 'pickup')?.bolNumber).toBe('WH-042');
+  });
+});
+
+describe('bol number duplicate live (bay-bol-number-duplicate-live)', () => {
+  function mk(store: Store, n: string) {
+    return store.createBol({
+      ...blankBol('warehouse'), bolNumber: n, date: '2026-11-24', shipFrom: 'WH',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 1, modelDescription: 'X', rrNumber: '1', weight: '' }],
+    });
+  }
+  it('rejects createBol with a number already in use, inserting nothing', () => {
+    const store = new Store(':memory:');
+    mk(store, 'BOL-10001');
+    expect(() => mk(store, 'BOL-10001')).toThrow('BOL number "BOL-10001" is already taken.');
+    expect(store.listBols().length).toBe(1);
+  });
+  it('rejects duplicateBol to a number already in use, inserting nothing', () => {
+    const store = new Store(':memory:');
+    const a = mk(store, 'BOL-10001'); mk(store, 'BOL-10002');
+    expect(() => store.duplicateBol(a.id!, 'BOL-10002')).toThrow('BOL number "BOL-10002" is already taken.');
+    expect(store.listBols().length).toBe(2);
+  });
+  it('rejects updateBol renaming to another BOL number, leaving it unchanged', () => {
+    const store = new Store(':memory:');
+    mk(store, 'BOL-10001'); const b = mk(store, 'BOL-10002');
+    expect(() => store.updateBol(b.id!, { ...b, bolNumber: 'BOL-10001' })).toThrow('BOL number "BOL-10001" is already taken.');
+    expect(store.getBol(b.id!)!.bolNumber).toBe('BOL-10002');
+  });
+  it('keeps updateBol with its own number and a case variant working', () => {
+    const store = new Store(':memory:');
+    const a = mk(store, 'BOL-10001');
+    const upd = store.updateBol(a.id!, { ...a, bolNumber: 'BOL-10001', shipFrom: 'WH2' });
+    expect(upd.shipFrom).toBe('WH2');
+    expect(mk(store, 'bol-10001').bolNumber).toBe('bol-10001');
+  });
+  it('keeps duplicateBol to a fresh number working', () => {
+    const store = new Store(':memory:');
+    const a = mk(store, 'BOL-10001');
+    expect(store.duplicateBol(a.id!, 'BOL-10009').bolNumber).toBe('BOL-10009');
   });
 });
