@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { AppSettings, PublicUser, SessionUser } from '../../shared/types';
-import { BASE_TEMPLATES } from '../../shared/templates';
+import { BASE_TEMPLATES, getTemplate } from '../../shared/templates';
+import { nextBolPreviews } from '../../shared/bolNumbering';
 
 export default function Settings({ settings, onSaved, currentUser }: { settings: AppSettings; onSaved: (s: AppSettings) => void; currentUser: SessionUser | null }) {
   const [s, setS] = useState<AppSettings>(settings);
@@ -130,7 +131,9 @@ export default function Settings({ settings, onSaved, currentUser }: { settings:
             </select>
           </div>
         </div>
-        <p className="muted">Example next BOL: {s.numbering.prefix}{String(s.numbering.nextNumber).padStart(s.numbering.padLength, '0')}</p>
+        {nextBolPreviews(s.numbering).map((p) => (
+          <p key={p.template ?? 'global'} className="muted">Example next BOL{p.template ? ` (${getTemplate(p.template).name})` : ''}: {p.bolNumber}</p>
+        ))}
       </div>
 
       <div className="card">

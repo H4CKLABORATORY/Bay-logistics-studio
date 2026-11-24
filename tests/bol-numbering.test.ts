@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocateBolNumber, allocateNumbering, formatBolNumber, isBolTemplateKey, parseBolNumber, validateNumberingSettings } from '../src/shared/bolNumbering';
+import { allocateBolNumber, allocateNumbering, effectiveNextNumber, formatBolNumber, isBolTemplateKey, nextBolPreviews, parseBolNumber, validateNumberingSettings } from '../src/shared/bolNumbering';
 import type { NumberingSettings } from '../src/shared/types';
 
 describe('formatBolNumber', () => {
@@ -157,5 +157,42 @@ describe('parseBolNumber', () => {
     expect(parseBolNumber('BOL-00042', 'BOL-')).toBe(42);
     expect(parseBolNumber('WH-7', 'BOL-')).toBeNull();
     expect(parseBolNumber('BOL-ABC', 'BOL-')).toBeNull();
+  });
+});
+
+describe('effectiveNextNumber / nextBolPreviews (bay-numbering-per-template-preview)', () => {
+  const perTemplate: NumberingSettings = {
+    mode: 'per-template', prefix: 'BOL-', nextNumber: 7, padLength: 5,
+    perTemplateNext: { warehouse: 100, delivery: 200 },
+  };
+  it('effectiveNextNumber mirrors the start allocateNumbering uses', () => {
+    expect(effectiveNextNumber(perTemplate, 'warehouse')).toBe(100);
+    expect(effectiveNextNumber(perTemplate, 'delivery')).toBe(200);
+    expect(effectiveNextNumber(perTemplate, 'standard')).toBe(7); // never allocated: global fallback
+    expect(effectiveNextNumber(perTemplate, 'bogus')).toBe(7);
+    expect(effectiveNextNumber(perTemplate)).toBe(7);
+    expect(effectiveNextNumber({ ...perTemplate, mode: 'global' }, 'warehouse')).toBe(7);
+  });
+  it('global mode previews exactly the historical single example', () => {
+    expect(nextBolPreviews({ mode: 'global', prefix: 'BOL-', nextNumber: 7, padLength: 5 }))
+      .toEqual([{ template: null, bolNumber: 'BOL-00007' }]);
+  });
+  it('per-template previews show each template its own next number', () => {
+    const previews = nextBolPreviews(perTemplate);
+    expect(previews.map((p) => p.template)).toEqual(
+      ['warehouse', 'delivery', 'standard', 'return', 'transfer', 'pickup', 'custom']);
+    expect(previews.find((p) => p.template === 'warehouse')?.bolNumber).toBe('BOL-00100');
+    expect(previews.find((p) => p.template === 'delivery')?.bolNumber).toBe('BOL-00200');
+    expect(previews.find((p) => p.template === 'standard')?.bolNumber).toBe('BOL-00007');
+  });
+  it('each preview equals what allocateNumbering mints from an empty used-set', () => {
+    for (const p of nextBolPreviews(perTemplate)) {
+      expect(allocateNumbering(new Set<string>(), perTemplate, p.template ?? undefined).bolNumber)
+        .toBe(p.bolNumber);
+    }
+  });
+  it('previews honour prefix and padding', () => {
+    expect(nextBolPreviews({ mode: 'per-template', prefix: 'WH-', nextNumber: 3, padLength: 3, perTemplateNext: { pickup: 42 } })
+      .find((p) => p.template === 'pickup')?.bolNumber).toBe('WH-042');
   });
 });

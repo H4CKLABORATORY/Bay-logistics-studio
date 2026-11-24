@@ -73,6 +73,42 @@ export function allocateNumbering(
   return { bolNumber: r.bolNumber, numbering: { ...numbering, nextNumber: r.nextNumber } };
 }
 
+/** The number a template's sequence will start from (pieza
+ *  bay-numbering-per-template-preview). This is the exact start
+ *  allocateNumbering uses: in per-template mode with a valid
+ *  template, that template's own counter, falling back to the global
+ *  nextNumber for a template that has never allocated; in every
+ *  other case the global nextNumber. Settings' example line used to
+ *  be built only from the global nextNumber, so in per-template mode
+ *  it showed one number for every template while allocation really
+ *  drew BOL-00100 for warehouse and BOL-00200 for delivery (probe
+ *  measured, counters {warehouse: 100, delivery: 200}, global 7).
+ *  NOTE: this is the sequence START, exactly what the old example
+ *  showed in global mode; allocateNumbering may still skip ahead
+ *  over numbers already in use, as it always has. */
+export function effectiveNextNumber(numbering: NumberingSettings, template?: unknown): number {
+  if (numbering.mode === 'per-template' && isBolTemplateKey(template)) {
+    return numbering.perTemplateNext?.[template] ?? numbering.nextNumber;
+  }
+  return numbering.nextNumber;
+}
+
+/** The "example next BOL" lines Settings shows: one global entry
+ *  (template null) in global mode — the historical single line — or
+ *  one entry per template, in BOL_TEMPLATE_KEYS order, in
+ *  per-template mode, each formatted from its effective counter. */
+export function nextBolPreviews(
+  numbering: NumberingSettings,
+): { template: BolTemplateKey | null; bolNumber: string }[] {
+  if (numbering.mode === 'per-template') {
+    return BOL_TEMPLATE_KEYS.map((template) => ({
+      template,
+      bolNumber: formatBolNumber(numbering.prefix, effectiveNextNumber(numbering, template), numbering.padLength),
+    }));
+  }
+  return [{ template: null, bolNumber: formatBolNumber(numbering.prefix, numbering.nextNumber, numbering.padLength) }];
+}
+
 /** Parse a formatted BOL number back to its numeric part (for the given prefix). */
 export function parseBolNumber(bolNumber: string, prefix: string): number | null {
   if (!bolNumber.startsWith(prefix)) return null;
