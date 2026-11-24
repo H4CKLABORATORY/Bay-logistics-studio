@@ -667,3 +667,74 @@ describe('restoreAll BOL items gate (bay-restore-bol-items-validation)', () => {
     expect(bol?.items[1].found).toBe(true);
   });
 });
+
+describe('restoreAll duplicate unique keys (bay-restore-duplicate-unique-keys)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    const item = src.createInvItem({ sku: 'RT-8', name: 'Round Trip 8', description: '', unit: '', weight: '', customer: '', project: '' });
+    const loc = src.listLocations()[0];
+    src.recordMovement({ type: 'entry', itemId: item.id!, quantity: 4, toLocationId: loc.id! });
+    return src;
+  }
+
+  function sentinelDst(): Store {
+    const dst = new Store(':memory:');
+    dst.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-77777', shipFrom: 'Sentinel',
+      deliveryAddress: '9 Sentinel St', requestBy: 'Sam',
+      items: [{ quantity: 1, modelDescription: 'S', rrNumber: '7', weight: '1' }],
+    });
+    return dst;
+  }
+
+  it('rejects a duplicated BOL number with a clear message and leaves the destination intact', () => {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    const docs = dump.bol_documents as Record<string, unknown>[];
+    docs.push({ ...docs[0], id: 999 });
+    const items = dump.bol_items as Record<string, unknown>[];
+    for (const it of items.filter((i) => i.bol_id === docs[0].id)) {
+      items.push({ ...it, id: 9000 + Number(it.id), bol_id: 999 });
+    }
+    const dst = sentinelDst();
+    expect(() => dst.restoreAll(dump)).toThrow(/BOL number "BOL-00091" is duplicated in the backup/);
+    expect(dst.getBolByNumber('BOL-77777')).not.toBeNull();
+    expect(dst.getBolByNumber('BOL-00091')).toBeNull();
+  });
+
+  it('rejects a duplicated location code and a duplicated item SKU', () => {
+    const dumpLoc = seededStore().dumpAll() as Record<string, unknown>;
+    const locs = dumpLoc.inv_locations as Record<string, unknown>[];
+    locs.push({ ...locs[0], id: 999 });
+    expect(() => sentinelDst().restoreAll(dumpLoc)).toThrow(/Location code .* is duplicated in the backup/);
+
+    const dumpSku = seededStore().dumpAll() as Record<string, unknown>;
+    const items = dumpSku.inv_items as Record<string, unknown>[];
+    items.push({ ...items[0], id: 999 });
+    expect(() => sentinelDst().restoreAll(dumpSku)).toThrow(/Inventory item SKU "RT-8" is duplicated in the backup/);
+  });
+
+  it('rejects a duplicated row id and a duplicated pallet code', () => {
+    const dumpId = seededStore().dumpAll() as Record<string, unknown>;
+    const docs = dumpId.bol_documents as Record<string, unknown>[];
+    docs.push({ ...docs[0], bol_number: 'BOL-00092' });
+    const items = dumpId.bol_items as Record<string, unknown>[];
+    for (const it of items.filter((i) => i.bol_id === docs[0].id)) {
+      items.push({ ...it, id: 9000 + Number(it.id) });
+    }
+    // The cloned items now point at the same document id twice over; the
+    // document id itself is the first duplicate the gate must name.
+    expect(() => sentinelDst().restoreAll(dumpId)).toThrow(/Table "bol_documents" has a duplicated id/);
+
+    const dumpPallet = seededStore().dumpAll() as Record<string, unknown>;
+    dumpPallet.inv_pallets = [
+      { id: 501, code: 'PLT-1', location_id: null, x: 0, y: 0, z: 0 },
+      { id: 502, code: 'PLT-1', location_id: null, x: 1, y: 0, z: 0 },
+    ];
+    expect(() => sentinelDst().restoreAll(dumpPallet)).toThrow(/Pallet code "PLT-1" is duplicated in the backup/);
+  });
+});

@@ -1293,6 +1293,51 @@ export class Store {
         throw new Error(`Backup rejected: invalid inventory history row in backup: ${invHistErrors.join(' ')}`);
       }
     }
+    // The per-row gates above validate each row on its own, but a
+    // backup can still carry the SAME unique value twice — measured
+    // against the real Store (pieza bay-restore-duplicate-unique-keys),
+    // a duplicated bol_number, location code, item SKU, pallet code or
+    // row id all passed every per-row gate and fell only to a raw
+    // "UNIQUE constraint failed: ..." error inside the transaction.
+    // Templates (key) and inv_stock (tuple) already reject duplicates
+    // up front with a clear message; extend that same treatment here,
+    // BEFORE the transaction opens, to every unique key the schema
+    // declares and to the primary-key id of every restored table, so a
+    // rejected backup leaves the destination untouched and says what
+    // is duplicated. The users table stays out (security fence of this
+    // route: account rows are never gated here).
+    const dupTables = [...required, ...INVENTORY_TABLES, ...Object.keys(CATALOG_TABLES)];
+    for (const t of dupTables) {
+      const seenIds = new Set<unknown>();
+      for (const row of invRows(t)) {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+        if (row.id === undefined || row.id === null) continue;
+        if (seenIds.has(row.id)) {
+          throw new Error(`Backup rejected: invalid row in backup: Table "${t}" has a duplicated id ${String(row.id)} in the backup.`);
+        }
+        seenIds.add(row.id);
+      }
+    }
+    const uniqueKeys: [string, string, string][] = [
+      ['bol_documents', 'bol_number', 'BOL number'],
+      ['settings', 'key', 'Settings key'],
+      ['inv_locations', 'code', 'Location code'],
+      ['inv_items', 'sku', 'Inventory item SKU'],
+      ['inv_pallets', 'code', 'Pallet code'],
+      ['inv_boxes', 'code', 'Box code'],
+    ];
+    for (const [t, col, label] of uniqueKeys) {
+      const seenVals = new Set<unknown>();
+      for (const row of invRows(t)) {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+        const v = row[col];
+        if (v === undefined || v === null) continue;
+        if (seenVals.has(v)) {
+          throw new Error(`Backup rejected: invalid row in backup: ${label} "${String(v)}" is duplicated in the backup.`);
+        }
+        seenVals.add(v);
+      }
+    }
     const present = (t: string) => Array.isArray(dump[t]);
     // Parent-first insert order.
     const insertOrder = ['settings', 'templates', 'users', 'warehouses', 'inv_locations', 'inv_items',
