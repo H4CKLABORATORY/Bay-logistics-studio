@@ -237,6 +237,30 @@ describe('search treats % and _ literally (LIKE escape)', () => {
     expect(store.listCatalog('projects', '').find((r) => r.id === proj.id)?.customer_id).toBeNull();
   });
 
+  it('catalogs: deleting a customer a project uses is rejected up front; unused deletes still work', () => {
+    const store = new Store(':memory:');
+    // Measured sonda (pieza bay-catalog-delete-customer-in-use): the
+    // delete fell only to the raw "FOREIGN KEY constraint failed".
+    const cust = store.createCatalog('customers', { name: 'Acme', contact: '', phone: '', email: '', address: '' });
+    const proj = store.createCatalog('projects', { name: 'P1', customer_id: cust.id!, description: '' });
+    expect(() => store.deleteCatalog('customers', cust.id!))
+      .toThrowError(`Customer id ${cust.id} is in use by 1 project and cannot be deleted.`);
+    // Both rows survive the rejected delete.
+    expect(store.listCatalog('customers', '')).toHaveLength(1);
+    expect(store.listCatalog('projects', '')).toHaveLength(1);
+    // A second project makes the message plural.
+    store.createCatalog('projects', { name: 'P2', customer_id: cust.id!, description: '' });
+    expect(() => store.deleteCatalog('customers', cust.id!))
+      .toThrowError(`Customer id ${cust.id} is in use by 2 projects and cannot be deleted.`);
+    // Controls: once no project points at the customer, deleting works;
+    // deleting a project and an unrelated catalog row is unchanged.
+    store.deleteCatalog('projects', proj.id!);
+    const p2 = store.listCatalog('projects', '')[0];
+    store.deleteCatalog('projects', p2.id!);
+    store.deleteCatalog('customers', cust.id!);
+    expect(store.listCatalog('customers', '')).toHaveLength(0);
+  });
+
   it('catalogs: _ and % are literal', () => {
     const store = new Store(':memory:');
     store.createCatalog('customers', { name: 'A_B Co', contact: '', phone: '', email: '', address: '' });

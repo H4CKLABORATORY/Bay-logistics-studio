@@ -570,6 +570,22 @@ export class Store {
   }
 
   deleteCatalog(kind: CatalogKind, id: number): void {
+    // In-use customer (pieza bay-catalog-delete-customer-in-use):
+    // projects.customer_id is the one catalog FOREIGN KEY, so deleting
+    // a customer a project still points at fell only to the raw
+    // "FOREIGN KEY constraint failed" in the Store (the IPC sanitizer
+    // then showed only a generic "Database error") — measured against
+    // the real Store. The create/update routes already guard this same
+    // reference up front (bay-catalog-project-customer-reference-live);
+    // the delete route gets the same treatment: reject BEFORE deleting,
+    // saying how many projects use the customer, and leave both rows
+    // intact. Deleting an unused customer, and deleting any other
+    // catalog kind, is unchanged (bol_documents.customer_id/project_id
+    // declare no FK — a BOL stays a legitimate historical document).
+    if (kind === 'customers') {
+      const row = this.db.prepare(`SELECT COUNT(*) AS n FROM projects WHERE customer_id = ?`).get(id) as { n: number };
+      if (row.n > 0) throw new Error(`Customer id ${id} is in use by ${row.n} project${row.n === 1 ? '' : 's'} and cannot be deleted.`);
+    }
     this.db.prepare(`DELETE FROM ${kind} WHERE id = ?`).run(id);
   }
 
