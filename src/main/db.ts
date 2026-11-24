@@ -1162,6 +1162,24 @@ export class Store {
         throw new Error(`Backup rejected: invalid inventory item in backup: ${itemErrors.join(' ')}`);
       }
     }
+    // The per-row gate above validates each movement's SHAPE, but not
+    // its REFERENCES — measured against the real Store (pieza
+    // bay-restore-movement-references), a movement whose item_id,
+    // from_location_id, to_location_id or bol_id matched no row in the
+    // backup fell only to a raw "FOREIGN KEY constraint failed" inside
+    // the transaction, with no message saying which reference dangles.
+    // The normal write route (recordMovement) checks every one of
+    // those references against the live database before inserting, and
+    // the schema's foreign keys (no cascade on inv_movements) mean a
+    // referenced item, location or BOL can never be deleted afterwards,
+    // so no backup the house produces can carry a dangling movement
+    // reference. Require every reference to match a row IN THE BACKUP,
+    // the same treatment the stock gate gives its references; a null
+    // from/to/bol is the unlinked state recordMovement itself writes
+    // and stays allowed (validateMovementInput decides which links
+    // each movement type must carry).
+    const movItemIds = new Set<unknown>(invRows('inv_items').map((r) => (r && typeof r === 'object' ? r.id : undefined)));
+    const movLocationIds = new Set<unknown>(invRows('inv_locations').map((r) => (r && typeof r === 'object' ? r.id : undefined)));
     for (const row of invRows('inv_movements')) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
       const movErrors = validateMovementInput({
@@ -1171,6 +1189,23 @@ export class Store {
         toLocationId: (row.to_location_id as number | null) ?? null,
         bolId: (row.bol_id as number | null) ?? null,
       });
+      if (!movErrors.length) {
+        if (!movItemIds.has(row.item_id)) {
+          movErrors.push('Movement item id must match an inventory item in the backup.');
+        }
+        const movFromId = (row.from_location_id as number | null | undefined) ?? null;
+        if (movFromId !== null && !movLocationIds.has(movFromId)) {
+          movErrors.push('Movement source location id must match a location in the backup.');
+        }
+        const movToId = (row.to_location_id as number | null | undefined) ?? null;
+        if (movToId !== null && !movLocationIds.has(movToId)) {
+          movErrors.push('Movement destination location id must match a location in the backup.');
+        }
+        const movBolId = (row.bol_id as number | null | undefined) ?? null;
+        if (movBolId !== null && !bolDocIds.has(movBolId)) {
+          movErrors.push('Movement BOL id must match a BOL document in the backup.');
+        }
+      }
       if (movErrors.length) {
         throw new Error(`Backup rejected: invalid movement in backup: ${movErrors.join(' ')}`);
       }

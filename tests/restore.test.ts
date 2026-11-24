@@ -804,3 +804,69 @@ describe('restoreAll stock references (bay-restore-stock-references)', () => {
     expect(stock[0].quantity).toBe(4);
   });
 });
+
+describe('restoreAll movement references (bay-restore-movement-references)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    const item = src.createInvItem({ sku: 'RT-8', name: 'Round Trip 8', description: '', unit: '', weight: '', customer: '', project: '' });
+    const loc = src.listLocations()[0];
+    src.recordMovement({ type: 'entry', itemId: item.id!, quantity: 4, toLocationId: loc.id! });
+    return src;
+  }
+
+  function sentinelDst(): Store {
+    const dst = new Store(':memory:');
+    dst.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-77777', shipFrom: 'Sentinel',
+      deliveryAddress: '9 Sentinel St', requestBy: 'Sam',
+      items: [{ quantity: 1, modelDescription: 'S', rrNumber: '7', weight: '1' }],
+    });
+    return dst;
+  }
+
+  function withMovementPatch(patch: Record<string, unknown>): Record<string, unknown> {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    const movs = dump.inv_movements as Record<string, unknown>[];
+    movs[0] = { ...movs[0], ...patch };
+    return dump;
+  }
+
+  it('rejects a movement whose item or destination location is not in the backup, destination intact', () => {
+    const dstItem = sentinelDst();
+    expect(() => dstItem.restoreAll(withMovementPatch({ item_id: 999 })))
+      .toThrow(/Movement item id must match an inventory item in the backup/);
+    expect(dstItem.getBolByNumber('BOL-77777')).not.toBeNull();
+    expect(dstItem.listMovements(10)).toEqual([]);
+
+    const dstLoc = sentinelDst();
+    expect(() => dstLoc.restoreAll(withMovementPatch({ to_location_id: 999 })))
+      .toThrow(/Movement destination location id must match a location in the backup/);
+    expect(dstLoc.getBolByNumber('BOL-77777')).not.toBeNull();
+  });
+
+  it('rejects a movement whose source location or BOL is not in the backup with a clear message', () => {
+    expect(() => sentinelDst().restoreAll(withMovementPatch({ from_location_id: 999 })))
+      .toThrow(/Movement source location id must match a location in the backup/);
+    expect(() => sentinelDst().restoreAll(withMovementPatch({ bol_id: 999 })))
+      .toThrow(/Movement BOL id must match a BOL document in the backup/);
+  });
+
+  it('restores a movement that points at a BOL present in the backup', () => {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    const docs = dump.bol_documents as Record<string, unknown>[];
+    const movs = dump.inv_movements as Record<string, unknown>[];
+    movs[0] = { ...movs[0], bol_id: docs[0].id };
+    const dst = sentinelDst();
+    dst.restoreAll(dump);
+    const list = dst.listMovements(10);
+    expect(list).toHaveLength(1);
+    expect(list[0].bolId).toBe(docs[0].id);
+    expect(list[0].bolNumber).toBe('BOL-00091');
+    expect(list[0].quantity).toBe(4);
+  });
+});
