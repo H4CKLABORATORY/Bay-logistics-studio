@@ -624,6 +624,16 @@ export class Store {
   }
 
   createLocation(loc: Omit<InvLocation, 'id' | 'createdAt'>, actor = ''): InvLocation {
+    // Reference existence (pieza bay-create-structure-references):
+    // the IPC gate checks the warehouse id's SHAPE (positive integer)
+    // but not its existence, so a dangling id fell only to the raw
+    // "FOREIGN KEY constraint failed" inside the INSERT — measured
+    // against the real Store (warehouse 999, and the same for a
+    // pallet's location and a box's pallet/location below).
+    // recordMovement already checks every reference it carries
+    // against the live database before inserting; give the three
+    // structure create routes that same treatment, with its messages.
+    if (!this.getWarehouse(loc.warehouseId)) throw new Error(`Warehouse id ${loc.warehouseId} not found`);
     const info = this.db.prepare(
       `INSERT INTO inv_locations (warehouse_id, code, zone, aisle, shelf, position, x, y, z, capacity)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -665,7 +675,16 @@ export class Store {
     return rows.map((r) => ({ id: r.id as number, code: String(r.code), locationId: (r.location_id as number | null) ?? null, x: r.x as number, y: r.y as number, z: r.z as number, createdAt: String(r.created_at ?? '') }));
   }
 
+  getPallet(id: number): InvPallet | null {
+    const r = this.db.prepare(`SELECT * FROM inv_pallets WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
+    return r ? { id: r.id as number, code: String(r.code), locationId: (r.location_id as number | null) ?? null, x: r.x as number, y: r.y as number, z: r.z as number, createdAt: String(r.created_at ?? '') } : null;
+  }
+
   createPallet(code: string, locationId: number | null, x: number, y: number, z: number): InvPallet {
+    // Reference existence (pieza bay-create-structure-references, see
+    // createLocation): a null location is the unassigned state the
+    // house itself writes and stays allowed.
+    if (locationId != null && !this.getLocation(locationId)) throw new Error(`Location id ${locationId} not found`);
     const info = this.db.prepare(`INSERT INTO inv_pallets (code, location_id, x, y, z) VALUES (?, ?, ?, ?, ?)`).run(code, locationId, x, y, z);
     const row = this.db.prepare(`SELECT * FROM inv_pallets WHERE id = ?`).get(Number(info.lastInsertRowid)) as Record<string, unknown>;
     return { id: row.id as number, code: String(row.code), locationId: (row.location_id as number | null) ?? null, x: row.x as number, y: row.y as number, z: row.z as number };
@@ -676,7 +695,16 @@ export class Store {
     return rows.map((r) => ({ id: r.id as number, code: String(r.code), palletId: (r.pallet_id as number | null) ?? null, locationId: (r.location_id as number | null) ?? null, x: r.x as number, y: r.y as number, z: r.z as number, createdAt: String(r.created_at ?? '') }));
   }
 
+  getBox(id: number): InvBox | null {
+    const r = this.db.prepare(`SELECT * FROM inv_boxes WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
+    return r ? { id: r.id as number, code: String(r.code), palletId: (r.pallet_id as number | null) ?? null, locationId: (r.location_id as number | null) ?? null, x: r.x as number, y: r.y as number, z: r.z as number, createdAt: String(r.created_at ?? '') } : null;
+  }
+
   createBox(code: string, palletId: number | null, locationId: number | null, x: number, y: number, z: number): InvBox {
+    // Reference existence (pieza bay-create-structure-references, see
+    // createLocation): null pallet/location stay allowed.
+    if (palletId != null && !this.getPallet(palletId)) throw new Error(`Pallet id ${palletId} not found`);
+    if (locationId != null && !this.getLocation(locationId)) throw new Error(`Location id ${locationId} not found`);
     const info = this.db.prepare(`INSERT INTO inv_boxes (code, pallet_id, location_id, x, y, z) VALUES (?, ?, ?, ?, ?, ?)`).run(code, palletId, locationId, x, y, z);
     const row = this.db.prepare(`SELECT * FROM inv_boxes WHERE id = ?`).get(Number(info.lastInsertRowid)) as Record<string, unknown>;
     return { id: row.id as number, code: String(row.code), palletId: (row.pallet_id as number | null) ?? null, locationId: (row.location_id as number | null) ?? null, x: row.x as number, y: row.y as number, z: row.z as number };

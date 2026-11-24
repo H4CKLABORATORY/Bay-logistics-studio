@@ -170,3 +170,60 @@ describe('inventory store', () => {
     expect(store.searchInventory('no-such-thing').items.length).toBe(0);
   });
 });
+
+
+describe('create structure references (bay-create-structure-references)', () => {
+  // The IPC gates check each id's SHAPE (positive integer when given),
+  // but the Store create routes never checked EXISTENCE: measured
+  // against the real Store, a location with warehouse_id 999, a pallet
+  // with location_id 999 and a box with pallet_id / location_id 999
+  // all fell only to the raw "FOREIGN KEY constraint failed".
+  // recordMovement already checks its references up front; these
+  // tests pin the same treatment for the structure create routes.
+  function seeded() {
+    const store = freshStore();
+    const wh = store.createWarehouse('Refs Warehouse', 30, 20, 6);
+    const loc = store.createLocation({
+      warehouseId: wh.id!, code: 'C-03-04-05', zone: 'C', aisle: 3, shelf: 4, position: 5,
+      x: 0, y: 0, z: 0, capacity: 10,
+    });
+    const pallet = store.createPallet('PAL-REFS', loc.id!, 0, 0, 0);
+    return { store, wh, loc, pallet };
+  }
+
+  it('rejects a location whose warehouse does not exist, inserting nothing', () => {
+    const { store } = seeded();
+    const before = store.listLocations().length;
+    expect(() => store.createLocation({
+      warehouseId: 999, code: 'D-03-04-05', zone: 'D', aisle: 3, shelf: 4, position: 5,
+      x: 0, y: 0, z: 0, capacity: 10,
+    })).toThrow('Warehouse id 999 not found');
+    expect(store.listLocations().length).toBe(before);
+  });
+
+  it('rejects a pallet whose location does not exist, inserting nothing', () => {
+    const { store } = seeded();
+    const before = store.listPallets().length;
+    expect(() => store.createPallet('PAL-DANGLE', 999, 0, 0, 0)).toThrow('Location id 999 not found');
+    expect(store.listPallets().length).toBe(before);
+  });
+
+  it('rejects a box whose pallet or location does not exist, inserting nothing', () => {
+    const { store } = seeded();
+    const before = store.listBoxes().length;
+    expect(() => store.createBox('BOX-DANGLE-P', 999, null, 0, 0, 0)).toThrow('Pallet id 999 not found');
+    expect(() => store.createBox('BOX-DANGLE-L', null, 999, 0, 0, 0)).toThrow('Location id 999 not found');
+    expect(store.listBoxes().length).toBe(before);
+  });
+
+  it('keeps null links and valid references working', () => {
+    const { store, loc, pallet } = seeded();
+    const loose = store.createPallet('PAL-LOOSE', null, 1, 2, 3);
+    expect(loose.locationId).toBeNull();
+    const box = store.createBox('BOX-REFS', pallet.id!, loc.id!, 0, 0, 0);
+    expect(box.palletId).toBe(pallet.id);
+    expect(box.locationId).toBe(loc.id);
+    expect(store.getPallet(pallet.id!)?.code).toBe('PAL-REFS');
+    expect(store.getBox(box.id!)?.code).toBe('BOX-REFS');
+  });
+});
