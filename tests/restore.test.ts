@@ -939,3 +939,65 @@ describe('restoreAll structure references (bay-restore-structure-references)', (
     expect(boxes[0].locationId).toBe(locs[0].id);
   });
 });
+
+describe('restoreAll project customer reference (bay-restore-project-customer-reference)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    const cust = src.createCatalog('customers', { name: 'Acme', contact: '', phone: '', email: '', address: '' } as never);
+    const proj = src.createCatalog('projects', { name: 'Proj A', customer_id: cust.id, description: '' } as never);
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      customerId: cust.id, projectId: proj.id,
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    return src;
+  }
+
+  function sentinelDst(): Store {
+    const dst = new Store(':memory:');
+    dst.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-77777', shipFrom: 'Sentinel',
+      deliveryAddress: '9 Sentinel St', requestBy: 'Sam',
+      items: [{ quantity: 1, modelDescription: 'S', rrNumber: '7', weight: '1' }],
+    });
+    return dst;
+  }
+
+  it('rejects a project whose customer is not in the backup, destination intact', () => {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    (dump.projects as Record<string, unknown>[])[0].customer_id = 999;
+    const dst = sentinelDst();
+    expect(() => dst.restoreAll(dump))
+      .toThrow(/projects: customer_id must match a customer in the backup/);
+    expect(dst.getBolByNumber('BOL-77777')).not.toBeNull();
+    expect(dst.getBolByNumber('BOL-00091')).toBeNull();
+    expect(dst.listCatalog('projects')).toEqual([]);
+  });
+
+  it('restores a project that points at a customer present in the backup, and an unassigned project', () => {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    const custId = (dump.customers as Record<string, unknown>[])[0].id;
+    (dump.projects as Record<string, unknown>[]).push(
+      { id: 502, name: 'Proj B', customer_id: null, description: '', created_at: '2026-01-01 00:00:00' },
+    );
+    const dst = sentinelDst();
+    dst.restoreAll(dump);
+    const projs = dst.listCatalog('projects');
+    expect(projs).toHaveLength(2);
+    expect(projs.find((p) => p.name === 'Proj A')?.customer_id).toBe(custId);
+    expect(projs.find((p) => p.name === 'Proj B')?.customer_id).toBeNull();
+    expect(dst.getBolByNumber('BOL-00091')?.customerId).toBe(custId);
+  });
+
+  it('still restores a BOL whose customer or project was deleted (historical document)', () => {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    (dump.bol_documents as Record<string, unknown>[])[0].customer_id = 999;
+    (dump.bol_documents as Record<string, unknown>[])[0].project_id = 999;
+    const dst = sentinelDst();
+    dst.restoreAll(dump);
+    const bol = dst.getBolByNumber('BOL-00091');
+    expect(bol?.customerId).toBe(999);
+    expect(bol?.projectId).toBe(999);
+  });
+});

@@ -1090,11 +1090,42 @@ export class Store {
         throw new Error(`Backup rejected: invalid BOL item in backup: ${itemErrors.join(' ')}`);
       }
     }
+    // The catalog gate below validates each row's SHAPE, but not the
+    // one catalog REFERENCE: measured against the real Store (pieza
+    // bay-restore-project-customer-reference), a project whose
+    // customer_id matched no customer in the backup fell only to a
+    // raw "FOREIGN KEY constraint failed" inside the transaction.
+    // projects declares FOREIGN KEY (customer_id) REFERENCES
+    // customers(id) with no cascade, and deleting a customer a
+    // project references fails with that same FK error, so no backup
+    // the house produces can carry a dangling project customer.
+    // Require it to match a customer IN THE BACKUP, the same
+    // treatment the stock, movement and structure gates give their
+    // references; a null / '' customer_id is the unassigned state
+    // the Catalogs form itself writes and stays allowed. The BOL
+    // documents' customer_id / project_id are deliberately NOT
+    // gated here: bol_documents declares no foreign key for them,
+    // and deleting a customer or project a BOL references succeeds
+    // and leaves the BOL pointing at the deleted row (measured in
+    // the same probe) - a BOL is a historical document, so a house
+    // backup can legitimately carry those ids dangling.
+    const catalogCustomerIds = new Set<number>(
+      (Array.isArray(dump.customers) ? (dump.customers as Record<string, unknown>[]) : [])
+        .map((r) => (r && typeof r === 'object' ? Number(r.id) : NaN))
+        .filter((n) => Number.isFinite(n)),
+    );
     for (const kind of Object.keys(CATALOG_TABLES) as CatalogKind[]) {
       if (!Array.isArray(dump[kind])) continue;
       for (const row of dump[kind] as Record<string, unknown>[]) {
         if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
         const catErrors = validateCatalogRecord(kind, row);
+        if (!catErrors.length && kind === 'projects') {
+          const custId = row.customer_id;
+          if (custId !== undefined && custId !== null && custId !== ''
+            && !catalogCustomerIds.has(Number(custId))) {
+            catErrors.push('projects: customer_id must match a customer in the backup.');
+          }
+        }
         if (catErrors.length) {
           throw new Error(`Backup rejected: invalid catalog record in backup: ${catErrors.join(' ')}`);
         }
