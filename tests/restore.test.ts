@@ -738,3 +738,69 @@ describe('restoreAll duplicate unique keys (bay-restore-duplicate-unique-keys)',
     expect(() => sentinelDst().restoreAll(dumpPallet)).toThrow(/Pallet code "PLT-1" is duplicated in the backup/);
   });
 });
+
+describe('restoreAll stock references (bay-restore-stock-references)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    const item = src.createInvItem({ sku: 'RT-8', name: 'Round Trip 8', description: '', unit: '', weight: '', customer: '', project: '' });
+    const loc = src.listLocations()[0];
+    src.recordMovement({ type: 'entry', itemId: item.id!, quantity: 4, toLocationId: loc.id! });
+    return src;
+  }
+
+  function sentinelDst(): Store {
+    const dst = new Store(':memory:');
+    dst.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-77777', shipFrom: 'Sentinel',
+      deliveryAddress: '9 Sentinel St', requestBy: 'Sam',
+      items: [{ quantity: 1, modelDescription: 'S', rrNumber: '7', weight: '1' }],
+    });
+    return dst;
+  }
+
+  function withStockPatch(patch: Record<string, unknown>): Record<string, unknown> {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    const stock = dump.inv_stock as Record<string, unknown>[];
+    stock[0] = { ...stock[0], ...patch };
+    return dump;
+  }
+
+  it('rejects a stock row whose pallet or box is not in the backup, destination intact', () => {
+    const dstPallet = sentinelDst();
+    expect(() => dstPallet.restoreAll(withStockPatch({ pallet_id: 999 })))
+      .toThrow(/Stock pallet id must match a pallet in the backup/);
+    expect(dstPallet.getBolByNumber('BOL-77777')).not.toBeNull();
+    expect(dstPallet.listStock()).toEqual([]);
+
+    const dstBox = sentinelDst();
+    expect(() => dstBox.restoreAll(withStockPatch({ box_id: 888 })))
+      .toThrow(/Stock box id must match a box in the backup/);
+    expect(dstBox.getBolByNumber('BOL-77777')).not.toBeNull();
+  });
+
+  it('rejects a stock row whose item or location is not in the backup with a clear message', () => {
+    expect(() => sentinelDst().restoreAll(withStockPatch({ item_id: 999 })))
+      .toThrow(/Stock item id must match an inventory item in the backup/);
+    expect(() => sentinelDst().restoreAll(withStockPatch({ location_id: 999 })))
+      .toThrow(/Stock location id must match a location in the backup/);
+  });
+
+  it('restores stock that points at a pallet and box present in the backup', () => {
+    const dump = withStockPatch({ pallet_id: 501, box_id: 601 });
+    const locs = dump.inv_locations as Record<string, unknown>[];
+    dump.inv_pallets = [{ id: 501, code: 'PLT-1', location_id: locs[0].id, x: 0, y: 0, z: 0 }];
+    dump.inv_boxes = [{ id: 601, code: 'BOX-1', pallet_id: 501, location_id: locs[0].id, x: 0, y: 0, z: 0 }];
+    const dst = sentinelDst();
+    dst.restoreAll(dump);
+    const stock = dst.listStock();
+    expect(stock).toHaveLength(1);
+    expect(stock[0].palletId).toBe(501);
+    expect(stock[0].boxId).toBe(601);
+    expect(stock[0].quantity).toBe(4);
+  });
+});

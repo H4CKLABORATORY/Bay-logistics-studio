@@ -1208,6 +1208,24 @@ export class Store {
     // here, BEFORE the transaction opens, and reject a repeated
     // (item, location, pallet, box) tuple with a clear message too,
     // so a rejected backup leaves the destination untouched.
+    // The per-row gate also left the stock row's REFERENCES unchecked —
+    // measured against the real Store (pieza
+    // bay-restore-stock-references), a stock row whose pallet_id or
+    // box_id matched no pallet/box restored verbatim and read back
+    // verbatim through listStock (those two columns declare no FOREIGN
+    // KEY, and the house's only stock writer, adjustStock via
+    // recordMovement, always writes 0/0, so no backup the house
+    // produces can carry a dangling pallet/box id), while an item_id or
+    // location_id matching nothing fell only to a raw "FOREIGN KEY
+    // constraint failed" inside the transaction. Require every
+    // reference to match a row IN THE BACKUP, the same treatment the
+    // bol_items gate gives an orphan bol_id; pallet/box 0 (or absent)
+    // is the unassigned sentinel the house itself writes and stays
+    // allowed.
+    const stockItemIds = new Set<unknown>(invRows('inv_items').map((r) => (r && typeof r === 'object' ? r.id : undefined)));
+    const stockLocationIds = new Set<unknown>(invRows('inv_locations').map((r) => (r && typeof r === 'object' ? r.id : undefined)));
+    const stockPalletIds = new Set<unknown>(invRows('inv_pallets').map((r) => (r && typeof r === 'object' ? r.id : undefined)));
+    const stockBoxIds = new Set<unknown>(invRows('inv_boxes').map((r) => (r && typeof r === 'object' ? r.id : undefined)));
     const seenStockKeys = new Set<string>();
     for (const row of invRows('inv_stock')) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
@@ -1219,6 +1237,20 @@ export class Store {
       const stockErrors = validateStockRecord(row);
       if (stockErrors.length) {
         throw new Error(`Backup rejected: invalid stock row in backup: ${stockErrors.join(' ')}`);
+      }
+      if (!stockItemIds.has(row.item_id)) {
+        throw new Error('Backup rejected: invalid stock row in backup: Stock item id must match an inventory item in the backup.');
+      }
+      if (!stockLocationIds.has(row.location_id)) {
+        throw new Error('Backup rejected: invalid stock row in backup: Stock location id must match a location in the backup.');
+      }
+      const stockPalletId = (row.pallet_id as number | null | undefined) ?? 0;
+      if (stockPalletId !== 0 && !stockPalletIds.has(stockPalletId)) {
+        throw new Error('Backup rejected: invalid stock row in backup: Stock pallet id must match a pallet in the backup.');
+      }
+      const stockBoxId = (row.box_id as number | null | undefined) ?? 0;
+      if (stockBoxId !== 0 && !stockBoxIds.has(stockBoxId)) {
+        throw new Error('Backup rejected: invalid stock row in backup: Stock box id must match a box in the backup.');
       }
     }
     // The same bypass existed for TEMPLATES, the one required table the
