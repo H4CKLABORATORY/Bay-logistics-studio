@@ -1455,7 +1455,19 @@ export class Store {
         seenIds.add(row.id);
       }
     }
+    // warehouses.name is the one schema UNIQUE key the list below
+    // originally missed (pieza bay-restore-warehouse-name-duplicate):
+    // measured against the real Store, two warehouses sharing a name
+    // passed every per-row gate (validateWarehouseDims checks each
+    // row alone) and fell only to the raw "UNIQUE constraint failed:
+    // warehouses.name" inside the transaction; the normal route
+    // cannot produce such a backup either (createWarehouse with the
+    // same name fails with that same raw error). The comparison is
+    // exact, like SQLite's own UNIQUE on this column: a case variant
+    // ('main warehouse' vs 'Main Warehouse') is a different name to
+    // the schema and restores today, so it must keep restoring.
     const uniqueKeys: [string, string, string][] = [
+      ['warehouses', 'name', 'Warehouse name'],
       ['bol_documents', 'bol_number', 'BOL number'],
       ['settings', 'key', 'Settings key'],
       ['inv_locations', 'code', 'Location code'],

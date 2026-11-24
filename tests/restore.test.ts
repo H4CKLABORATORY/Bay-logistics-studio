@@ -1001,3 +1001,52 @@ describe('restoreAll project customer reference (bay-restore-project-customer-re
     expect(bol?.projectId).toBe(999);
   });
 });
+
+describe('restoreAll warehouse name duplicate (bay-restore-warehouse-name-duplicate)', () => {
+  function seededStore(): Store {
+    const src = new Store(':memory:');
+    src.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-00091', shipFrom: 'Warehouse A',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 2, modelDescription: 'X', rrNumber: '1', weight: '5' }],
+    });
+    return src;
+  }
+
+  function sentinelDst(): Store {
+    const dst = new Store(':memory:');
+    dst.createBol({
+      ...blankBol('warehouse'), bolNumber: 'BOL-77777', shipFrom: 'Sentinel',
+      deliveryAddress: '9 Sentinel St', requestBy: 'Sam',
+      items: [{ quantity: 1, modelDescription: 'S', rrNumber: '7', weight: '1' }],
+    });
+    return dst;
+  }
+
+  it('rejects a duplicated warehouse name with a clear message and leaves the destination intact', () => {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    const whs = dump.warehouses as Record<string, unknown>[];
+    whs.push({ ...whs[0], id: 987 });
+    const dst = sentinelDst();
+    expect(() => dst.restoreAll(dump))
+      .toThrow(/Warehouse name "Main Warehouse" is duplicated in the backup/);
+    expect(dst.getBolByNumber('BOL-77777')).not.toBeNull();
+    expect(dst.getBolByNumber('BOL-00091')).toBeNull();
+    expect(dst.dumpAll().warehouses).toHaveLength(1);
+  });
+
+  it('restores distinct warehouse names and an exact-match case variant', () => {
+    const dump = seededStore().dumpAll() as Record<string, unknown>;
+    const whs = dump.warehouses as Record<string, unknown>[];
+    // SQLite's UNIQUE on warehouses.name is exact (no NOCASE collation)
+    // and the normal createWarehouse route treats a case variant as a
+    // different name too, so the gate must not reject it.
+    whs.push({ ...whs[0], id: 988, name: 'main warehouse' });
+    whs.push({ ...whs[0], id: 989, name: 'Overflow Depot' });
+    const dst = sentinelDst();
+    dst.restoreAll(dump);
+    const names = (dst.dumpAll().warehouses as Record<string, unknown>[]).map((w) => w.name);
+    expect(names).toEqual(expect.arrayContaining(['Main Warehouse', 'main warehouse', 'Overflow Depot']));
+    expect(dst.getBolByNumber('BOL-00091')).not.toBeNull();
+  });
+});
