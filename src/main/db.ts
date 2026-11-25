@@ -726,6 +726,25 @@ export class Store {
   }
 
   createLocation(loc: Omit<InvLocation, 'id' | 'createdAt'>, actor = ''): InvLocation {
+    // Input gate (pieza bay-location-store-gate): the location content
+    // gate (validateLocationCode / validateLocationCapacity and the
+    // finite-coordinate rule) ran only in the IPC handler and in the
+    // restore gate, never in the Store itself — measured against the
+    // real Store, bypassing the handler stored a malformed code
+    // ("not-a-code"), a capacity of -5 and a code whose fields disagreed
+    // with it verbatim, and a NaN coordinate fell only to the raw
+    // "NOT NULL constraint failed" error. createWarehouse and
+    // recordMovement already apply their own gates in the Store; this
+    // route now applies its gate first, with the same messages the IPC
+    // layer shows. The code/fields match check below runs AFTER the
+    // duplicate check, so a duplicate code keeps its "already taken"
+    // message even when the caller's fields also disagree with it.
+    // Valid locations are unchanged.
+    const locErrors: string[] = [...validateLocationCode(loc.code), ...validateLocationCapacity(loc.capacity)];
+    for (const k of ['x', 'y', 'z'] as const) {
+      if (typeof loc[k] !== 'number' || !Number.isFinite(loc[k])) locErrors.push(`Location ${k} coordinate must be a number.`);
+    }
+    if (locErrors.length) throw new Error(locErrors.join(' '));
     // Reference existence (pieza bay-create-structure-references):
     // the IPC gate checks the warehouse id's SHAPE (positive integer)
     // but not its existence, so a dangling id fell only to the raw
@@ -738,6 +757,13 @@ export class Store {
     if (!this.getWarehouse(loc.warehouseId)) throw new Error(`Warehouse id ${loc.warehouseId} not found`);
     // Unique-key duplicate (pieza bay-create-unique-duplicates, see createWarehouse).
     if (this.getLocationByCode(loc.code)) throw new Error(`Location code "${loc.code}" is already taken.`);
+    // Code/fields match (pieza bay-location-store-gate, see above): the
+    // IPC handler and the restore gate both reject a code that disagrees
+    // with its own zone/aisle/shelf/position; the Store now does too.
+    const parsedLoc = parseLocationCode(String(loc.code ?? ''));
+    if (parsedLoc && (parsedLoc.aisle !== loc.aisle || parsedLoc.shelf !== loc.shelf || parsedLoc.position !== loc.position || parsedLoc.zone !== String(loc.zone ?? '').toUpperCase())) {
+      throw new Error('Location code does not match its zone/aisle/shelf/position.');
+    }
     const info = this.db.prepare(
       `INSERT INTO inv_locations (warehouse_id, code, zone, aisle, shelf, position, x, y, z, capacity)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

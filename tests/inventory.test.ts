@@ -346,3 +346,45 @@ describe('create unique duplicates (bay-create-unique-duplicates)', () => {
     expect(loc2.code).toBe('F-03-04-05');
   });
 });
+
+describe('location store gate (bay-location-store-gate)', () => {
+  // createLocation was a live write route whose content gate
+  // (validateLocationCode / validateLocationCapacity, the finite
+  // coordinate rule and the code/fields match) ran only in the IPC
+  // handler and the restore gate: measured against the real Store, a
+  // malformed code, a capacity of -5 and a code disagreeing with its
+  // fields were stored verbatim, and a NaN coordinate fell only to a
+  // raw NOT NULL error. These tests pin the Store applying its gate.
+  function seeded() {
+    const store = freshStore();
+    const wh = store.createWarehouse('Gate Warehouse', 30, 20, 6);
+    return { store, wh };
+  }
+  const okLoc = { zone: 'G', aisle: 3, shelf: 4, position: 5, x: 0, y: 0, z: 0, capacity: 10 };
+
+  it('rejects bad code, capacity, mismatch and non-finite coords before writing', () => {
+    const { store, wh } = seeded();
+    const before = store.listLocations().length;
+    expect(() => store.createLocation({ warehouseId: wh.id!, code: '', ...okLoc })).toThrow('Location code is required');
+    expect(() => store.createLocation({ warehouseId: wh.id!, code: 'not-a-code', ...okLoc })).toThrow('Location code must look like A-01-02-03');
+    expect(() => store.createLocation({ warehouseId: wh.id!, code: 'G-03-04-05', ...okLoc, capacity: -5 })).toThrow('Location capacity must be a whole number of 0 or more');
+    expect(() => store.createLocation({ warehouseId: wh.id!, code: 'G-03-04-05', ...okLoc, capacity: 2.5 })).toThrow('Location capacity must be a whole number of 0 or more');
+    expect(() => store.createLocation({ warehouseId: wh.id!, code: 'G-03-04-05', ...okLoc, capacity: NaN })).toThrow('Location capacity must be a whole number of 0 or more');
+    expect(() => store.createLocation({ warehouseId: wh.id!, code: 'G-03-04-05', ...okLoc, aisle: 9 })).toThrow('Location code does not match its zone/aisle/shelf/position.');
+    expect(() => store.createLocation({ warehouseId: wh.id!, code: 'G-03-04-05', ...okLoc, x: NaN })).toThrow('Location x coordinate must be a number.');
+    expect(() => store.createLocation({ warehouseId: wh.id!, code: 'G-03-04-05', ...okLoc, y: Infinity })).toThrow('Location y coordinate must be a number.');
+    expect(store.listLocations().length).toBe(before);
+  });
+
+  it('keeps valid locations, the not-found order and the duplicate message working', () => {
+    const { store, wh } = seeded();
+    const loc = store.createLocation({ warehouseId: wh.id!, code: 'G-03-04-05', ...okLoc });
+    expect(loc.code).toBe('G-03-04-05');
+    expect(loc.capacity).toBe(10);
+    // A duplicate code keeps its "already taken" message even when the
+    // caller's fields also disagree with the code (duplicate runs first).
+    expect(() => store.createLocation({ warehouseId: wh.id!, code: 'G-03-04-05', ...okLoc, aisle: 9, shelf: 9, position: 9 })).toThrow('Location code "G-03-04-05" is already taken.');
+    // Valid content with a dangling warehouse still reports not found.
+    expect(() => store.createLocation({ warehouseId: 999, code: 'H-03-04-05', zone: 'H', aisle: 3, shelf: 4, position: 5, x: 0, y: 0, z: 0, capacity: 10 })).toThrow('Warehouse id 999 not found');
+  });
+});
