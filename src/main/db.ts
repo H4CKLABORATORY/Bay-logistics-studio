@@ -567,6 +567,23 @@ export class Store {
   }
 
   createCatalog(kind: CatalogKind, rec: CatalogRecord): CatalogRecord {
+    // Input gate (pieza bay-catalog-store-gate): the catalog content
+    // gate (validateCatalogRecord: name/label required, email / phone /
+    // ZIP / state shapes, catalog weights and the materials SKU, and
+    // the shape of a project's customer_id) ran only in the IPC handler
+    // and in the restore gate, never in the Store itself — measured
+    // against the real Store, bypassing the handler stored an empty
+    // customer name, a bad email, a bad phone, a bad address ZIP and
+    // state, a bad materials SKU and bad catalog weights verbatim, and
+    // a project customer_id of 'abc' or 2.5 was misread as a missing
+    // customer ("Customer id NaN not found"). createWarehouse,
+    // createLocation, createInvItem, createPallet and createBox
+    // already apply their own gates in the Store; this route now
+    // applies its gate first, with the same messages the IPC layer
+    // shows, before the reference check below (a dangling customer
+    // with a valid shape keeps its "Customer id N not found").
+    const catErrors = validateCatalogRecord(kind, rec ?? {});
+    if (catErrors.length) throw new Error(catErrors.join(' '));
     this.checkProjectCustomer(kind, rec);
     const cols = CATALOG_TABLES[kind].columns;
     const placeholders = cols.map(() => '?').join(', ');
@@ -577,6 +594,14 @@ export class Store {
 
   updateCatalog(kind: CatalogKind, id: number, rec: CatalogRecord): void {
     this.checkCatalogExists(kind, id);
+    // Input gate (pieza bay-catalog-store-gate, see createCatalog):
+    // the same content gate runs here too — measured against the real
+    // Store, an update stored a blank name and a junk email verbatim.
+    // Existence stays first (a missing row keeps its "Catalog <kind>
+    // id N not found", as bay-catalog-update-delete-not-found pinned),
+    // then content, then the project->customer reference below.
+    const catErrors = validateCatalogRecord(kind, rec ?? {});
+    if (catErrors.length) throw new Error(catErrors.join(' '));
     this.checkProjectCustomer(kind, rec);
     const cols = CATALOG_TABLES[kind].columns;
     const setClause = cols.map((c) => `${c} = ?`).join(', ');

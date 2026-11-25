@@ -311,3 +311,71 @@ describe('search treats % and _ literally (LIKE escape)', () => {
     expect(store.searchInventory('%').bols).toEqual([]);
   });
 });
+
+describe('catalog store gate (bay-catalog-store-gate)', () => {
+  // createCatalog/updateCatalog were live write routes whose content
+  // gate (validateCatalogRecord) ran only in the IPC handler and the
+  // restore gate: measured against the real Store, an empty customer
+  // name, a bad email, a bad phone, a bad address ZIP/state, a bad
+  // materials SKU and bad catalog weights were stored verbatim, a
+  // project customer_id of 'abc'/2.5 was misread as a missing customer,
+  // and an update stored a blank name with a junk email. These tests
+  // pin the Store applying its gate, with the IPC layer's messages.
+  it('rejects bad catalog content on create before writing', () => {
+    const store = new Store(':memory:');
+    expect(() => store.createCatalog('customers', { name: '', contact: '', phone: '', email: '', address: '' }))
+      .toThrow('customers: a name/label is required.');
+    expect(() => store.createCatalog('customers', { name: 'BadMail', contact: '', phone: '', email: 'not-an-email', address: '' }))
+      .toThrow('customers: EMAIL must look like an email address');
+    expect(() => store.createCatalog('customers', { name: 'BadPhone', contact: '', phone: 'call me', email: '', address: '' }))
+      .toThrow('customers: PHONE must be a US phone number');
+    expect(() => store.createCatalog('addresses', { label: 'HQ2', address: '1 Main', city: 'Baltimore', state: 'MD', zip: 'ABCDE', notes: '' }))
+      .toThrow('addresses: ZIP must be 5 digits');
+    expect(() => store.createCatalog('addresses', { label: 'HQ3', address: '1 Main', city: 'Baltimore', state: 'Marylandd', zip: '21201', notes: '' }))
+      .toThrow('addresses: STATE must be a 2-letter US state code');
+    expect(() => store.createCatalog('materials', { name: 'Steel', sku: 'bad sku!', unit: 'ea', weight: '5 lb' }))
+      .toThrow('materials: SKU may only contain letters, digits, dash, underscore and dot');
+    expect(() => store.createCatalog('materials', { name: 'Steel2', sku: 'STL-2', unit: 'ea', weight: 'heavy!!' }))
+      .toThrow('materials: weight must be a number, optionally followed by lb/lbs/kg.');
+    expect(() => store.createCatalog('items', { model: 'Widget', default_weight: '-5 lb' }))
+      .toThrow('items: default_weight must be a number, optionally followed by lb/lbs/kg.');
+    expect(store.listCatalog('customers', '')).toHaveLength(0);
+    expect(store.listCatalog('addresses', '')).toHaveLength(0);
+    expect(store.listCatalog('materials', '')).toHaveLength(0);
+    expect(store.listCatalog('items', '')).toHaveLength(0);
+  });
+
+  it('rejects a project customer_id with a bad shape as a shape error, not a missing customer', () => {
+    const store = new Store(':memory:');
+    expect(() => store.createCatalog('projects', { name: 'P-abc', customer_id: 'abc' as never, description: '' }))
+      .toThrow('projects: customer_id must be a positive integer when given.');
+    expect(() => store.createCatalog('projects', { name: 'P-frac', customer_id: 2.5 as never, description: '' }))
+      .toThrow('projects: customer_id must be a positive integer when given.');
+    expect(store.listCatalog('projects', '')).toHaveLength(0);
+    // A dangling customer with a valid shape keeps its "not found".
+    expect(() => store.createCatalog('projects', { name: 'Ghost', customer_id: 999, description: '' }))
+      .toThrow('Customer id 999 not found');
+  });
+
+  it('rejects bad content on update and keeps valid creates/updates working', () => {
+    const store = new Store(':memory:');
+    const cust = store.createCatalog('customers', { name: 'Acme', contact: '', phone: '(202) 529-6100', email: 'a@b.com', address: '' });
+    expect(() => store.updateCatalog('customers', cust.id!, { name: '   ', contact: '', phone: '', email: '', address: '' }))
+      .toThrow('customers: a name/label is required.');
+    expect(() => store.updateCatalog('customers', cust.id!, { name: 'Acme', contact: '', phone: '', email: 'junk', address: '' }))
+      .toThrow('customers: EMAIL must look like an email address');
+    // The rejected updates leave the stored row untouched.
+    const row = store.listCatalog('customers', '')[0];
+    expect(row.name).toBe('Acme');
+    expect(row.email).toBe('a@b.com');
+    // Existence still comes first on update: a missing row with bad
+    // content reports its own absence.
+    expect(() => store.updateCatalog('customers', 999, { name: '', contact: '', phone: '', email: 'junk', address: '' }))
+      .toThrow('Catalog customers id 999 not found');
+    // Valid updates and the unassigned project customer still work.
+    store.updateCatalog('customers', cust.id!, { name: 'Acme II', contact: '', phone: '', email: '', address: '' });
+    expect(store.listCatalog('customers', '')[0].name).toBe('Acme II');
+    const proj = store.createCatalog('projects', { name: 'NoCust', customer_id: '', description: '' });
+    expect(store.listCatalog('projects', '').find((r) => r.id === proj.id)?.customer_id).toBeNull();
+  });
+});
