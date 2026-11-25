@@ -826,6 +826,26 @@ export class Store {
   }
 
   createPallet(code: string, locationId: number | null, x: number, y: number, z: number): InvPallet {
+    // Input gate (pieza bay-pallet-box-store-gate): the pallet content
+    // gate (code required, finite coordinates via validateFiniteCoords
+    // and the optional-id shape via validateOptionalPositiveId) ran
+    // only in the IPC handler and in the restore gate, never in the
+    // Store itself — measured against the real Store, bypassing the
+    // handler stored an empty code and an Infinity coordinate verbatim,
+    // a NaN coordinate fell only to the raw "NOT NULL constraint
+    // failed" error, and a fractional location id (2.5) was misread as
+    // a missing location. createWarehouse, createLocation and
+    // createInvItem already apply their own gates in the Store; this
+    // route now applies its gate first, with the same messages the IPC
+    // layer shows, before the reference and duplicate checks below (a
+    // duplicate code with valid content keeps its "already taken"
+    // message, and a dangling id with valid shape keeps its "not
+    // found"). Valid pallets are unchanged, including a null location.
+    const palletErrors: string[] = [];
+    if (typeof code !== 'string' || !code.trim()) palletErrors.push('Pallet code is required.');
+    palletErrors.push(...validateFiniteCoords('Pallet', x, y, z));
+    palletErrors.push(...validateOptionalPositiveId('Pallet location id', locationId));
+    if (palletErrors.length) throw new Error(palletErrors.join(' '));
     // Reference existence (pieza bay-create-structure-references, see
     // createLocation): a null location is the unassigned state the
     // house itself writes and stays allowed.
@@ -848,6 +868,23 @@ export class Store {
   }
 
   createBox(code: string, palletId: number | null, locationId: number | null, x: number, y: number, z: number): InvBox {
+    // Input gate (pieza bay-pallet-box-store-gate, see createPallet):
+    // the box content gate (code required, finite coordinates and the
+    // optional-id shapes for pallet and location) ran only in the IPC
+    // handler and in the restore gate, never in the Store itself —
+    // measured against the real Store, bypassing the handler stored an
+    // empty code and an Infinity coordinate verbatim, a NaN coordinate
+    // fell only to the raw "NOT NULL constraint failed" error, and a
+    // negative pallet id (-3) was misread as a missing pallet. This
+    // route now applies its gate first, with the same messages the IPC
+    // layer shows, before the reference and duplicate checks below.
+    // Valid boxes are unchanged, including null pallet/location.
+    const boxErrors: string[] = [];
+    if (typeof code !== 'string' || !code.trim()) boxErrors.push('Box code is required.');
+    boxErrors.push(...validateFiniteCoords('Box', x, y, z));
+    boxErrors.push(...validateOptionalPositiveId('Box pallet id', palletId));
+    boxErrors.push(...validateOptionalPositiveId('Box location id', locationId));
+    if (boxErrors.length) throw new Error(boxErrors.join(' '));
     // Reference existence (pieza bay-create-structure-references, see
     // createLocation): null pallet/location stay allowed.
     if (palletId != null && !this.getPallet(palletId)) throw new Error(`Pallet id ${palletId} not found`);

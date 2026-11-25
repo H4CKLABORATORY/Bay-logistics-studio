@@ -421,3 +421,58 @@ describe('inventory item store gate (bay-inv-item-store-gate)', () => {
     expect(() => store.createInvItem({ sku: 'WID-1', name: 'Other', weight: '1 lb', ...base })).toThrow('Inventory item SKU "WID-1" is already taken.');
   });
 });
+
+describe('pallet/box store gate (bay-pallet-box-store-gate)', () => {
+  // createPallet/createBox were live write routes whose content gate
+  // (code required, finite coordinates, optional-id shape) ran only in
+  // the IPC handler and the restore gate: measured against the real
+  // Store, an empty code and an Infinity coordinate were stored
+  // verbatim, a NaN coordinate fell only to the raw NOT NULL error, and
+  // a fractional/negative id was misread as a missing reference. These
+  // tests pin the Store applying its gate first, with the IPC layer's
+  // own messages.
+  it('rejects empty code, non-finite coords and bad id shapes for pallets before writing', () => {
+    const store = freshStore();
+    const before = store.listPallets().length;
+    expect(() => store.createPallet('', null, 0, 0, 0)).toThrow('Pallet code is required.');
+    expect(() => store.createPallet('   ', null, 0, 0, 0)).toThrow('Pallet code is required.');
+    expect(() => store.createPallet('PAL-G', null, NaN, 0, 0)).toThrow('Pallet x coordinate must be a finite number.');
+    expect(() => store.createPallet('PAL-G', null, 0, Infinity, 0)).toThrow('Pallet y coordinate must be a finite number.');
+    expect(() => store.createPallet('PAL-G', -3, 0, 0, 0)).toThrow('Pallet location id must be a positive integer when given.');
+    expect(() => store.createPallet('PAL-G', 2.5, 0, 0, 0)).toThrow('Pallet location id must be a positive integer when given.');
+    expect(store.listPallets().length).toBe(before);
+  });
+
+  it('rejects empty code, non-finite coords and bad id shapes for boxes before writing', () => {
+    const store = freshStore();
+    const before = store.listBoxes().length;
+    expect(() => store.createBox('', null, null, 0, 0, 0)).toThrow('Box code is required.');
+    expect(() => store.createBox('   ', null, null, 0, 0, 0)).toThrow('Box code is required.');
+    expect(() => store.createBox('BOX-G', null, null, 0, 0, NaN)).toThrow('Box z coordinate must be a finite number.');
+    expect(() => store.createBox('BOX-G', null, null, -Infinity, 0, 0)).toThrow('Box x coordinate must be a finite number.');
+    expect(() => store.createBox('BOX-G', -3, null, 0, 0, 0)).toThrow('Box pallet id must be a positive integer when given.');
+    expect(() => store.createBox('BOX-G', null, 0, 0, 0, 0)).toThrow('Box location id must be a positive integer when given.');
+    expect(store.listBoxes().length).toBe(before);
+  });
+
+  it('keeps valid pallets/boxes, null links, reference and duplicate messages working', () => {
+    const store = freshStore();
+    const wh = store.createWarehouse('Gate Warehouse', 30, 20, 6);
+    const loc = store.createLocation({
+      warehouseId: wh.id!, code: 'F-03-04-05', zone: 'F', aisle: 3, shelf: 4, position: 5,
+      x: 0, y: 0, z: 0, capacity: 10,
+    });
+    const pallet = store.createPallet('PAL-GATE', loc.id!, 1, 2, 3);
+    expect(pallet.locationId).toBe(loc.id);
+    const loose = store.createPallet('PAL-GATE-LOOSE', null, 0, -1.5, 2.25);
+    expect(loose.locationId).toBeNull();
+    const box = store.createBox('BOX-GATE', pallet.id!, loc.id!, 0, 0, 0);
+    expect(box.palletId).toBe(pallet.id);
+    // A duplicate code with valid content keeps its "already taken" message.
+    expect(() => store.createPallet('PAL-GATE', null, 0, 0, 0)).toThrow('Pallet code "PAL-GATE" is already taken.');
+    expect(() => store.createBox('BOX-GATE', null, null, 0, 0, 0)).toThrow('Box code "BOX-GATE" is already taken.');
+    // A dangling id with a valid shape keeps its "not found" message.
+    expect(() => store.createPallet('PAL-GATE-2', 999, 0, 0, 0)).toThrow('Location id 999 not found');
+    expect(() => store.createBox('BOX-GATE-2', 999, null, 0, 0, 0)).toThrow('Pallet id 999 not found');
+  });
+});
