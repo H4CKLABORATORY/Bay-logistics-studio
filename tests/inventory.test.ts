@@ -388,3 +388,36 @@ describe('location store gate (bay-location-store-gate)', () => {
     expect(() => store.createLocation({ warehouseId: 999, code: 'H-03-04-05', zone: 'H', aisle: 3, shelf: 4, position: 5, x: 0, y: 0, z: 0, capacity: 10 })).toThrow('Warehouse id 999 not found');
   });
 });
+
+describe('inventory item store gate (bay-inv-item-store-gate)', () => {
+  // createInvItem was a live write route whose content gate
+  // (validateInvItem: SKU shape, name required, weight shape) ran only
+  // in the IPC handler and the restore gate: measured against the real
+  // Store, a SKU of "bad sku!", an empty name, a weight of "heavy!!"
+  // and an empty SKU were stored verbatim. These tests pin the Store
+  // applying its gate first, with the IPC layer's own messages.
+  const base = { description: '', unit: 'ea', customer: '', project: '' };
+
+  it('rejects bad SKU, empty name and bad weight before writing', () => {
+    const store = freshStore();
+    const before = store.listInvItems().length;
+    expect(() => store.createInvItem({ sku: '', name: 'Widget', weight: '10 lb', ...base })).toThrow('SKU is required.');
+    expect(() => store.createInvItem({ sku: 'bad sku!', name: 'Widget', weight: '10 lb', ...base })).toThrow('SKU may only contain letters, digits, dash, underscore and dot (max 32 chars).');
+    expect(() => store.createInvItem({ sku: 'WID-1', name: '', weight: '10 lb', ...base })).toThrow('Item name is required.');
+    expect(() => store.createInvItem({ sku: 'WID-1', name: '   ', weight: '10 lb', ...base })).toThrow('Item name is required.');
+    expect(() => store.createInvItem({ sku: 'WID-1', name: 'Widget', weight: 'heavy!!', ...base })).toThrow('Weight must be a number, optionally followed by lb/lbs/kg.');
+    expect(store.listInvItems().length).toBe(before);
+  });
+
+  it('keeps valid items and the duplicate message working', () => {
+    const store = freshStore();
+    const item = store.createInvItem({ sku: 'WID-1', name: 'Widget', weight: '150 lbs', ...base });
+    expect(item.sku).toBe('WID-1');
+    expect(item.weight).toBe('150 lbs');
+    // An item with no weight recorded stays valid (weight is optional).
+    const noWeight = store.createInvItem({ sku: 'WID-2', name: 'Gadget', weight: '', ...base });
+    expect(noWeight.sku).toBe('WID-2');
+    // A duplicate SKU with valid content keeps its "already taken" message.
+    expect(() => store.createInvItem({ sku: 'WID-1', name: 'Other', weight: '1 lb', ...base })).toThrow('Inventory item SKU "WID-1" is already taken.');
+  });
+});

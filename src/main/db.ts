@@ -792,6 +792,19 @@ export class Store {
   }
 
   createInvItem(it: Omit<InvItem, 'id' | 'createdAt'>): InvItem {
+    // Input gate (pieza bay-inv-item-store-gate): the item content gate
+    // (validateInvItem: SKU shape, name required, weight shape) ran only
+    // in the IPC handler and in the restore gate, never in the Store
+    // itself — measured against the real Store, bypassing the handler
+    // stored a SKU of "bad sku!", an empty name, a weight of "heavy!!"
+    // and even an empty SKU verbatim. createWarehouse, createLocation
+    // and recordMovement already apply their own gates in the Store;
+    // this route now applies its gate first, with the same messages the
+    // IPC layer shows, before the duplicate check (a duplicate SKU keeps
+    // its "already taken" message for valid content). Valid items are
+    // unchanged.
+    const itemErrors = validateInvItem(it ?? {});
+    if (itemErrors.length) throw new Error(itemErrors.join(' '));
     // Unique-key duplicate (pieza bay-create-unique-duplicates, see createWarehouse).
     if (this.db.prepare(`SELECT id FROM inv_items WHERE sku = ?`).get(it.sku)) throw new Error(`Inventory item SKU "${it.sku}" is already taken.`);
     const info = this.db.prepare(
