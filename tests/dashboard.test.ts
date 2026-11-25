@@ -261,6 +261,33 @@ describe('search treats % and _ literally (LIKE escape)', () => {
     expect(store.listCatalog('customers', '')).toHaveLength(0);
   });
 
+  it('catalogs: updating or deleting a missing row is rejected up front', () => {
+    const store = new Store(':memory:');
+    // Measured sonda (pieza bay-catalog-update-delete-not-found):
+    // updateCatalog and deleteCatalog on id 999 threw nothing and the
+    // IPC layer still answered ok(true) for a save/delete that never
+    // happened; every other live update/delete route in the Store
+    // ("BOL id N not found", "Warehouse id N not found") rejects first.
+    const cust = store.createCatalog('customers', { name: 'Acme', contact: '', phone: '', email: '', address: '' });
+    expect(() => store.updateCatalog('customers', 999, { name: 'Ghost', contact: '', phone: '', email: '', address: '' }))
+      .toThrowError('Catalog customers id 999 not found');
+    expect(() => store.deleteCatalog('customers', 999))
+      .toThrowError('Catalog customers id 999 not found');
+    // Existence is checked before the project->customer reference: a
+    // missing project row reports its own absence, not the customer's.
+    expect(() => store.updateCatalog('projects', 999, { name: 'Ghost', customer_id: 999, description: '' }))
+      .toThrowError('Catalog projects id 999 not found');
+    expect(() => store.deleteCatalog('projects', 999))
+      .toThrowError('Catalog projects id 999 not found');
+    // The real row is untouched by the rejected calls, and updating and
+    // deleting a real row still work exactly as before.
+    expect(store.listCatalog('customers', '')).toHaveLength(1);
+    store.updateCatalog('customers', cust.id!, { name: 'Acme II', contact: '', phone: '', email: '', address: '' });
+    expect(store.listCatalog('customers', '')[0].name).toBe('Acme II');
+    store.deleteCatalog('customers', cust.id!);
+    expect(store.listCatalog('customers', '')).toHaveLength(0);
+  });
+
   it('catalogs: _ and % are literal', () => {
     const store = new Store(':memory:');
     store.createCatalog('customers', { name: 'A_B Co', contact: '', phone: '', email: '', address: '' });

@@ -552,6 +552,20 @@ export class Store {
     if (!found) throw new Error(`Customer id ${cid} not found`);
   }
 
+  // Missing row (pieza bay-catalog-update-delete-not-found): every other
+  // live update/delete route in this Store rejects a missing id up front
+  // ("BOL id N not found", "Warehouse id N not found", "User id N not
+  // found", "Template K not found"), but updateCatalog/deleteCatalog ran
+  // their UPDATE/DELETE blind: measured against the real Store, updating
+  // or deleting catalog id 999 threw nothing and changed nothing, so the
+  // IPC layer still answered ok(true) for a save/delete that never
+  // happened. Both routes now check the row exists BEFORE acting, with
+  // that same message shape.
+  private checkCatalogExists(kind: CatalogKind, id: number): void {
+    const found = this.db.prepare(`SELECT id FROM ${kind} WHERE id = ?`).get(id);
+    if (!found) throw new Error(`Catalog ${kind} id ${id} not found`);
+  }
+
   createCatalog(kind: CatalogKind, rec: CatalogRecord): CatalogRecord {
     this.checkProjectCustomer(kind, rec);
     const cols = CATALOG_TABLES[kind].columns;
@@ -562,6 +576,7 @@ export class Store {
   }
 
   updateCatalog(kind: CatalogKind, id: number, rec: CatalogRecord): void {
+    this.checkCatalogExists(kind, id);
     this.checkProjectCustomer(kind, rec);
     const cols = CATALOG_TABLES[kind].columns;
     const setClause = cols.map((c) => `${c} = ?`).join(', ');
@@ -570,6 +585,7 @@ export class Store {
   }
 
   deleteCatalog(kind: CatalogKind, id: number): void {
+    this.checkCatalogExists(kind, id);
     // In-use customer (pieza bay-catalog-delete-customer-in-use):
     // projects.customer_id is the one catalog FOREIGN KEY, so deleting
     // a customer a project still points at fell only to the raw
