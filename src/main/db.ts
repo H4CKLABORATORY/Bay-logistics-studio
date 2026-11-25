@@ -839,6 +839,21 @@ export class Store {
   }
 
   recordMovement(m: { type: InvMovementType; itemId: number; quantity: number; fromLocationId?: number | null; toLocationId?: number | null; bolId?: number | null; rrNumber?: string; user?: string; note?: string }): InvMovement {
+    // Input gate (pieza bay-movement-store-gate): this was the one live
+    // write route whose pure input gate (validateMovementInput) ran only
+    // in the IPC handler, never in the Store itself — measured against
+    // the real Store, bypassing that handler stored a fractional
+    // quantity (2.5) as fractional stock (SQLite keeps 2.5 in the
+    // INTEGER column and the movement CHECK is only quantity > 0),
+    // wrote a phantom movement row for an entry with no destination
+    // and for a move from a location to itself, and let quantity 0 and
+    // a bogus type fall only to raw SQLite CHECK errors. Every other
+    // live route re-checks in the Store (references, unique keys, BOL
+    // number); this route now applies its own already-existing gate
+    // first, with the same messages the IPC layer shows. Valid
+    // movements are unchanged.
+    const inputErrors = validateMovementInput(m);
+    if (inputErrors.length) throw new Error(inputErrors.join(' '));
     const item = this.getInvItem(m.itemId);
     if (!item) throw new Error(`Inventory item id ${m.itemId} not found`);
     if (m.bolId) {

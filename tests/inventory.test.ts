@@ -146,6 +146,27 @@ describe('inventory store', () => {
     expect(() => store.recordMovement({ type: 'entry', itemId: item.id!, quantity: 1, toLocationId: a.id!, bolId: 99999 })).toThrow(/BOL id 99999 not found/);
   });
 
+  it('the Store itself rejects malformed movements (pieza bay-movement-store-gate)', () => {
+    // validateMovementInput used to run only in the IPC handler, so a
+    // direct Store call stored a fractional quantity as fractional
+    // stock, wrote phantom rows for an entry with no destination and
+    // for a move onto itself, and let 0 / a bogus type die as raw
+    // SQLite CHECK errors. The Store now applies its own gate first.
+    const item = makeItem(store);
+    const a = store.listLocations()[0];
+    expect(() => store.recordMovement({ type: 'entry', itemId: item.id!, quantity: 2.5, toLocationId: a.id! })).toThrow(/Quantity must be a whole number greater than 0/);
+    expect(() => store.recordMovement({ type: 'entry', itemId: item.id!, quantity: 0, toLocationId: a.id! })).toThrow(/Quantity must be a whole number greater than 0/);
+    expect(() => store.recordMovement({ type: 'garbage' as never, itemId: item.id!, quantity: 1, toLocationId: a.id! })).toThrow(/Movement type must be entry, exit or move/);
+    expect(() => store.recordMovement({ type: 'entry', itemId: item.id!, quantity: 3 })).toThrow(/Entry needs a destination location/);
+    expect(() => store.recordMovement({ type: 'exit', itemId: item.id!, quantity: 1 })).toThrow(/Exit needs a source location/);
+    store.recordMovement({ type: 'entry', itemId: item.id!, quantity: 5, toLocationId: a.id! });
+    expect(() => store.recordMovement({ type: 'move', itemId: item.id!, quantity: 2, fromLocationId: a.id!, toLocationId: a.id! })).toThrow(/Move source and destination must be different locations/);
+    // None of the rejected calls wrote a row or moved stock: only the
+    // one valid entry exists.
+    expect(store.listMovements()).toHaveLength(1);
+    expect(store.getStockQty(item.id!, a.id!)).toBe(5);
+  });
+
   it('RR search finds the BOL, its line item, and BOL-linked movements', () => {
     const bol = store.createBol({
       ...blankBol('warehouse'), bolNumber: 'BOL-00991', shipFrom: 'Warehouse A',
