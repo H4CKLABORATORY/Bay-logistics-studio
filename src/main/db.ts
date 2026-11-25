@@ -650,6 +650,17 @@ export class Store {
   }
 
   createWarehouse(name: string, widthM: number, depthM: number, heightM: number): Warehouse {
+    // Input gate (pieza bay-warehouse-store-gate): validateWarehouseDims
+    // ran only in the IPC handlers, never in the Store itself — measured
+    // against the real Store, bypassing the handler stored a blank name
+    // and negative, zero and over-1000 dimensions verbatim, and a NaN
+    // dimension fell only to a raw "NOT NULL constraint failed" error.
+    // recordMovement already applies its own gate in the Store (pieza
+    // bay-movement-store-gate); this route now applies its gate first,
+    // with the same messages the IPC layer shows, before the duplicate
+    // check below. Valid warehouses are unchanged.
+    const dimsErrors = validateWarehouseDims({ name, widthM, depthM, heightM });
+    if (dimsErrors.length) throw new Error(dimsErrors.join(' '));
     // Unique-key duplicates (pieza bay-create-unique-duplicates):
     // warehouses.name, inv_locations.code, inv_items.sku,
     // inv_pallets.code and inv_boxes.code are the schema's UNIQUE keys
@@ -672,6 +683,13 @@ export class Store {
   updateWarehouse(id: number, widthM: number, depthM: number, heightM: number): Warehouse {
     const existing = this.getWarehouse(id);
     if (!existing) throw new Error(`Warehouse id ${id} not found`);
+    // Input gate (pieza bay-warehouse-store-gate, see createWarehouse):
+    // measured against the real Store, this route stored a negative
+    // dimension on a real warehouse. The route carries no name, so the
+    // existing row's name feeds the shared validator and only the
+    // dimensions are judged; the not-found check above still comes first.
+    const dimsErrors = validateWarehouseDims({ name: existing.name, widthM, depthM, heightM });
+    if (dimsErrors.length) throw new Error(dimsErrors.join(' '));
     this.db.prepare(`UPDATE warehouses SET width_m = ?, depth_m = ?, height_m = ? WHERE id = ?`).run(widthM, depthM, heightM, id);
     const w = this.getWarehouse(id);
     if (!w) throw new Error('Failed to read back warehouse');

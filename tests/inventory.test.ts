@@ -167,6 +167,32 @@ describe('inventory store', () => {
     expect(store.getStockQty(item.id!, a.id!)).toBe(5);
   });
 
+  it('the Store itself rejects malformed warehouses (pieza bay-warehouse-store-gate)', () => {
+    // validateWarehouseDims used to run only in the IPC handlers, so a
+    // direct Store call stored a blank name and negative, zero and
+    // over-1000 dimensions verbatim, and NaN died as a raw SQLite
+    // NOT NULL error. The Store now applies its own gate first.
+    expect(() => store.createWarehouse('', 10, 10, 10)).toThrow(/Warehouse name is required/);
+    expect(() => store.createWarehouse('   ', 10, 10, 10)).toThrow(/Warehouse name is required/);
+    expect(() => store.createWarehouse('Neg', -5, 10, 10)).toThrow(/widthM must be a number between 0 and 1000 metres/);
+    expect(() => store.createWarehouse('Zero', 10, 0, 10)).toThrow(/depthM must be a number between 0 and 1000 metres/);
+    expect(() => store.createWarehouse('Huge', 10, 10, 2000)).toThrow(/heightM must be a number between 0 and 1000 metres/);
+    expect(() => store.createWarehouse('NanW', NaN, 10, 10)).toThrow(/widthM must be a number between 0 and 1000 metres/);
+    expect(() => store.createWarehouse('InfW', 10, Infinity, 10)).toThrow(/depthM must be a number between 0 and 1000 metres/);
+    // None of the rejected calls wrote a row: only the seeded warehouse exists.
+    expect(store.listWarehouses()).toHaveLength(1);
+    // A valid create and update still work, and a bad update is rejected
+    // before writing, leaving the stored dimensions intact.
+    const w = store.createWarehouse('Gate WH', 20, 30, 8);
+    expect(w).toMatchObject({ name: 'Gate WH', widthM: 20, depthM: 30, heightM: 8 });
+    expect(() => store.updateWarehouse(w.id!, -3, 10, 10)).toThrow(/widthM must be a number between 0 and 1000 metres/);
+    expect(() => store.updateWarehouse(w.id!, 10, 10, NaN)).toThrow(/heightM must be a number between 0 and 1000 metres/);
+    expect(store.getWarehouse(w.id!)).toMatchObject({ widthM: 20, depthM: 30, heightM: 8 });
+    expect(store.updateWarehouse(w.id!, 25, 30, 8).widthM).toBe(25);
+    // Not-found still comes before the dims gate on update.
+    expect(() => store.updateWarehouse(99999, -3, 10, 10)).toThrow(/Warehouse id 99999 not found/);
+  });
+
   it('RR search finds the BOL, its line item, and BOL-linked movements', () => {
     const bol = store.createBol({
       ...blankBol('warehouse'), bolNumber: 'BOL-00991', shipFrom: 'Warehouse A',
