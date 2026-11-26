@@ -5,6 +5,7 @@ import { validateBol } from '../../shared/validation';
 import { parseEmailToBol } from '../../shared/emailParser';
 import { parseCsvItems } from '../../shared/csvImport';
 import { getTemplate } from '../../shared/templates';
+import { printFormDefaults } from '../../shared/printDefaults';
 
 const TEMPLATES: BolTemplateKey[] = ['warehouse', 'delivery', 'standard', 'return', 'transfer', 'pickup', 'custom'];
 
@@ -55,6 +56,21 @@ export default function BolForm({
 
   useEffect(() => {
     api.printersList().then(setPrinters).catch(() => setPrinters([]));
+    // Seed the print controls from the Settings defaults (pieza
+    // bay-print-defaults-consumer): "Default copies", "Silent print by
+    // default" and "Default printer" were dead on this form — it
+    // hardcoded 1 / false / '' and always passed copies and silent, so
+    // the bol:print IPC fallback to the settings could never trigger
+    // here (the BOL list, which passes no options, already honored
+    // them). A failed settings load keeps the factory starts.
+    api.settingsGet()
+      .then((s) => {
+        const d = printFormDefaults(s.print);
+        setPrintCopies(d.copies);
+        setPrintSilent(d.silent);
+        setPrinterName(d.printerName);
+      })
+      .catch(() => {});
   }, []);
 
   // Debounced autosave for existing BOLs (800 ms after the last edit).
