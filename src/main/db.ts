@@ -404,6 +404,27 @@ export class Store {
   }
 
   createBol(doc: BolDocument, actor = ''): BolDocument {
+    // Input gate (pieza bay-bol-store-gate): the BOL content gate
+    // (validateBol: number required, template key read from
+    // BASE_TEMPLATES, real calendar date, ship-from / delivery-address
+    // / request-by required, at least one line item with a whole
+    // quantity > 0, a description and a well-formed weight, and
+    // positive-integer customer/project ids) ran only in the IPC
+    // handlers and in the restore gate, never in the Store itself —
+    // measured against the real Store, bypassing the handler stored an
+    // empty number, an unknown template, a bad-format and an
+    // impossible date (2026-02-30), blank required fields, a BOL with
+    // no items, fractional/zero quantities, a bad weight and dangling
+    // -3 / 2.5 customer/project ids verbatim (15/15 probe attempts),
+    // and an update stored a blank ship-from with the impossible date.
+    // createWarehouse, createLocation, createInvItem, createPallet,
+    // createBox and createCatalog already apply their own gates in the
+    // Store; this route now applies its gate first, with the same
+    // messages the IPC layer shows, before the duplicate check below
+    // (a duplicate number with valid content keeps its "already
+    // taken").
+    const bolErrors = validateBol(doc);
+    if (bolErrors.length) throw new Error(bolErrors.join(' '));
     // Unique-key duplicate (pieza bay-bol-number-duplicate-live):
     // bol_documents.bol_number is UNIQUE and this route (also used by
     // duplicateBol) never checked it up front — measured against the
@@ -446,6 +467,14 @@ export class Store {
   updateBol(id: number, doc: BolDocument, actor = ''): BolDocument {
     const existing = this.getBol(id);
     if (!existing) throw new Error(`BOL id ${id} not found`);
+    // Input gate (pieza bay-bol-store-gate, see createBol): the same
+    // content gate runs here too — measured against the real Store, an
+    // update stored a blank ship-from and the impossible date
+    // 2026-02-30 verbatim. Existence stays first (a missing row keeps
+    // its "BOL id N not found"), then content, then the duplicate
+    // check below.
+    const bolErrors = validateBol(doc);
+    if (bolErrors.length) throw new Error(bolErrors.join(' '));
     // Unique-key duplicate (pieza bay-bol-number-duplicate-live, see
     // createBol): renaming this BOL to ANOTHER BOL's number is rejected
     // up front; keeping its own number is not a duplicate.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allocateBolNumber, allocateNumbering, effectiveNextNumber, formatBolNumber, isBolTemplateKey, nextBolPreviews, parseBolNumber, validateNumberingSettings } from '../src/shared/bolNumbering';
-import type { NumberingSettings } from '../src/shared/types';
+import type { BolDocument, NumberingSettings } from '../src/shared/types';
 import { Store } from '../src/main/db';
 import { blankBol } from '../src/shared/types';
 
@@ -236,5 +236,54 @@ describe('bol number duplicate live (bay-bol-number-duplicate-live)', () => {
     const store = new Store(':memory:');
     const a = mk(store, 'BOL-10001');
     expect(store.duplicateBol(a.id!, 'BOL-10009').bolNumber).toBe('BOL-10009');
+  });
+});
+
+describe('bol store gate (bay-bol-store-gate)', () => {
+  function mkDoc(n: string): BolDocument {
+    return {
+      ...blankBol('warehouse'), bolNumber: n, date: '2026-11-25', shipFrom: 'WH',
+      deliveryAddress: '1 Main St', requestBy: 'Jane',
+      items: [{ quantity: 1, modelDescription: 'X', rrNumber: '1', weight: '' }],
+    };
+  }
+  it('rejects invalid BOL content on create with the house messages, inserting nothing', () => {
+    const store = new Store(':memory:');
+    expect(() => store.createBol({ ...mkDoc(''), bolNumber: '' })).toThrow('BOL NUMBER is required.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), template: 'bogus' as BolDocument['template'] })).toThrow('TEMPLATE must be one of:');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), date: '11/25/2026' })).toThrow('DATE is required (YYYY-MM-DD).');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), date: '2026-02-30' })).toThrow('DATE is not a valid calendar date.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), shipFrom: '  ' })).toThrow('SHIP FROM is required.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), deliveryAddress: '' })).toThrow('DELIVERY ADDRESS is required.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), requestBy: '' })).toThrow('REQUEST BY is required.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), items: [] })).toThrow('At least one line item is required.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), items: [{ quantity: 2.5, modelDescription: 'X', rrNumber: '1', weight: '' }] })).toThrow('Line 1: QUANTITY must be a whole number greater than 0.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), items: [{ quantity: 0, modelDescription: 'X', rrNumber: '1', weight: '' }] })).toThrow('Line 1: QUANTITY must be a whole number greater than 0.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), items: [{ quantity: 1, modelDescription: ' ', rrNumber: '1', weight: '' }] })).toThrow('Line 1: MODEL/DESCRIPTION is required.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), items: [{ quantity: 1, modelDescription: 'X', rrNumber: '1', weight: 'heavy!!' }] })).toThrow('Line 1: WEIGHT must be a number, optionally followed by lb/lbs/kg.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), customerId: -3 })).toThrow('Customer id must be a positive integer when given.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), customerId: 2.5 })).toThrow('Customer id must be a positive integer when given.');
+    expect(() => store.createBol({ ...mkDoc('BOL-20001'), projectId: -3 })).toThrow('Project id must be a positive integer when given.');
+    expect(store.listBols().length).toBe(0);
+  });
+  it('keeps the duplicate message for valid content and leaves valid BOLs unchanged', () => {
+    const store = new Store(':memory:');
+    const a = store.createBol(mkDoc('BOL-20001'));
+    expect(a.customerId).toBeNull();
+    expect(a.projectId).toBeNull();
+    expect(() => store.createBol(mkDoc('BOL-20001'))).toThrow('BOL number "BOL-20001" is already taken.');
+    expect(store.listBols().length).toBe(1);
+  });
+  it('rejects invalid content on update, existence first, leaving the row unchanged', () => {
+    const store = new Store(':memory:');
+    const a = store.createBol(mkDoc('BOL-20001'));
+    expect(() => store.updateBol(999, { ...mkDoc('BOL-20999'), shipFrom: '' })).toThrow('BOL id 999 not found');
+    expect(() => store.updateBol(a.id!, { ...a, shipFrom: '' })).toThrow('SHIP FROM is required.');
+    expect(() => store.updateBol(a.id!, { ...a, date: '2026-02-30' })).toThrow('DATE is not a valid calendar date.');
+    const after = store.getBol(a.id!);
+    expect(after?.shipFrom).toBe('WH');
+    expect(after?.date).toBe('2026-11-25');
+    const upd = store.updateBol(a.id!, { ...a, shipFrom: 'WH2' });
+    expect(upd.shipFrom).toBe('WH2');
   });
 });
