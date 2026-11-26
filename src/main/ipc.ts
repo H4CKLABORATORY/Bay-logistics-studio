@@ -563,6 +563,10 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
     const win = getWindow();
     try {
       const filePath = await exportBackupFile(store, win);
+      // Stamp the reminder (pieza bay-backup-reminder-consumer): a
+      // completed export is what lastBackupAt means. A cancelled save
+      // dialog returns null and stamps nothing.
+      if (filePath) store.markBackupExported();
       return ok(filePath ? { path: filePath } : { path: null });
     } catch (err) {
       return fail(sanitizeIpcError(err));

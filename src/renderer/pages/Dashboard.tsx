@@ -4,22 +4,25 @@
 // recent-BOLs table from the existing BOL list. No demo data.
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import type { BolDocument, DashboardStats } from '../../shared/types';
+import type { AppSettings, BolDocument, DashboardStats } from '../../shared/types';
+import { backupReminder } from '../../shared/backups';
 import type { View } from '../App';
 
 export default function Dashboard({ go }: { go: (v: View) => void }) {
   const [bols, setBols] = useState<BolDocument[]>([]);
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    Promise.all([api.bolList(), api.dashboardStats()])
-      .then(([b, s]) => { setBols(b); setStats(s); })
+    Promise.all([api.bolList(), api.dashboardStats(), api.settingsGet()])
+      .then(([b, s, st]) => { setBols(b); setStats(s); setSettings(st); })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
   }, []);
 
+  const reminder = settings ? backupReminder(settings.backups) : null;
   const recent = bols.slice(0, 8);
   const maxWeek = stats ? Math.max(1, ...stats.weekly.map((w) => w.count)) : 1;
 
@@ -68,10 +71,20 @@ export default function Dashboard({ go }: { go: (v: View) => void }) {
 
           <h2>Alerts</h2>
           <div className="card">
-            {(!stats || (stats.overCapacity.length === 0 && stats.zeroStockItems.length === 0)) ? (
+            {(!stats || (stats.overCapacity.length === 0 && stats.zeroStockItems.length === 0 && !reminder?.due)) ? (
               <p className="empty">No alerts — no location is at or over capacity and every item has stock.</p>
             ) : (
               <>
+                {reminder?.due && (
+                  <>
+                    <h3>Backup reminder</h3>
+                    <ul className="alert-list">
+                      <li>{reminder.daysSince === null
+                        ? 'No backup has been exported yet.'
+                        : `Last backup was ${reminder.daysSince} day${reminder.daysSince === 1 ? '' : 's'} ago.`} Export a fresh backup from Settings → Backup &amp; restore.</li>
+                    </ul>
+                  </>
+                )}
                 {stats.overCapacity.length > 0 && (
                   <>
                     <h3>Locations at or over capacity</h3>

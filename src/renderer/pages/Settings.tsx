@@ -208,6 +208,7 @@ export default function Settings({ settings, onSaved, currentUser }: { settings:
           <button className="btn" onClick={doBackup}>Export backup (.json)</button>
           <button className="btn danger" onClick={doRestore}>Restore from backup…</button>
         </div>
+        <p className="muted">Last backup: {s.backups.lastBackupAt ? s.backups.lastBackupAt.slice(0, 10) : 'never'}.</p>
         <label className="check-row"><span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={s.backups.autoBackup} onChange={(e) => setS({ ...s, backups: { ...s.backups, autoBackup: e.target.checked } })} /> Remind about backups</span></label>
       </div>
 

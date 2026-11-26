@@ -105,7 +105,7 @@ per-user audit history (version 0.4.0); see `ARCHITECTURE.md` for details.
 The Windows `.exe` is built by GitHub Actions
 (`.github/workflows/build-windows.yml`, `windows-latest`): install, test,
 build, `electron-builder --win`, artifact upload of `release/`. No `.exe`
-is built or claimed in this Linux environment. Current version: **0.4.66**.
+is built or claimed in this Linux environment. Current version: **0.4.67**.
 
 Still untested (needs a Windows PC / GitHub credentials): the first
 GitHub Actions run that actually produces the `.exe`, the NSIS installer

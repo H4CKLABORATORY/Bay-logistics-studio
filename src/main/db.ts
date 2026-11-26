@@ -293,6 +293,22 @@ export class Store {
     this.db.prepare(`INSERT INTO settings (key, value) VALUES ('app', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(JSON.stringify(s));
   }
 
+  /** Stamp a completed backup export (pieza bay-backup-reminder-consumer):
+   *  the backups block is the backup-REMINDER settings (autoBackup /
+   *  intervalDays / lastBackupAt, gated by validateBackupsSettings), but
+   *  no route ever wrote lastBackupAt — a backup export left the settings
+   *  untouched, so the reminder had no data and no consumer (probe 3/3
+   *  against the real Store). This is the stamp: it goes through
+   *  getSettings/saveSettings, so the rest of the settings are preserved
+   *  exactly and the write passes the bay-settings-store-gate like any
+   *  other. The reminder itself is decided by shared/backups.ts. */
+  markBackupExported(at: string = new Date().toISOString()): AppSettings {
+    const s = this.getSettings();
+    s.backups = { ...s.backups, lastBackupAt: at };
+    this.saveSettings(s);
+    return s;
+  }
+
   // ---- Users (Phase 9) ----
   // Only bcrypt hashes are stored. getUserAuth is the single place the hash
   // leaves the database, and only to the login check in accounts.ts.
