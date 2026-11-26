@@ -95,6 +95,28 @@ function letterspace(s: string): string {
   return s.split('').join(' ');
 }
 
+/** Margins resolver for the PDF layout (pieza bay-pdf-margins-consumer).
+ *  The print margins were editable in Settings, gated by
+ *  validatePrintSettings (each side a number 0..50 mm) and passed by
+ *  every IPC PDF route into PdfOptions.marginsMm — and the Electron
+ *  print call already honoured them — but generateBolPdf never read
+ *  them: an export or preview with 25 mm margins came out byte-for-byte
+ *  identical to one with none (probe measured against the real
+ *  generator: BYTES_EQUAL=true, title at the same coordinates). Only
+ *  sides the gate itself accepts survive (a finite number 0..50);
+ *  an absent block, a non-object block or a bad side resolves to 0
+ *  for that side, which is exactly the previous full-page layout. */
+export function resolvePdfMarginsMm(
+  marginsMm: unknown,
+): { top: number; right: number; bottom: number; left: number } {
+  const zero = { top: 0, right: 0, bottom: 0, left: 0 };
+  if (!marginsMm || typeof marginsMm !== 'object') return zero;
+  const m = marginsMm as { top?: unknown; right?: unknown; bottom?: unknown; left?: unknown };
+  const side = (v: unknown): number =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 50 ? v : 0;
+  return { top: side(m.top), right: side(m.right), bottom: side(m.bottom), left: side(m.left) };
+}
+
 export async function generateBolPdf(
   doc: BolDocument,
   opts: PdfOptions = {},
@@ -103,10 +125,20 @@ export async function generateBolPdf(
   const landscape = (opts.orientation ?? 'portrait') === 'landscape';
   const pageW = landscape ? paper.h : paper.w;
   const pageH = landscape ? paper.w : paper.h;
-  // The official form is drawn in Letter points; scale it to the target page.
-  const sx = pageW / 612;
-  const sy = pageH / 792;
+  // The official form is drawn in Letter points; scale it to the target
+  // page — inset by the print margins (pieza bay-pdf-margins-consumer):
+  // the whole form is scaled into the box the margins leave and offset
+  // by the left/bottom margin, so the margins the user set in Settings
+  // bound the PDF exactly as they already bound the Electron printout.
+  // Resolved margins of 0 leave sx/sy and the offsets exactly as before.
+  const margins = resolvePdfMarginsMm(opts.marginsMm);
+  const marginXPt = (margins.left + margins.right) * MM;
+  const marginYPt = (margins.top + margins.bottom) * MM;
+  const sx = (pageW - marginXPt) / 612;
+  const sy = (pageH - marginYPt) / 792;
   const fs = Math.min(sx, sy); // font scale
+  const offsetX = margins.left * MM;
+  const offsetY = margins.bottom * MM;
   const template = getTemplate(doc.template);
   const isWarehouse = template.hasWarehouseChecks;
 
@@ -161,8 +193,8 @@ export async function generateBolPdf(
 
   // ---- Per-page drawing helpers (Letter coordinates, scaled) ----
   let page: PDFPage = pdf.addPage([pageW, pageH]);
-  const X = (x: number) => x * sx;
-  const Y = (y: number) => y * sy;
+  const X = (x: number) => offsetX + x * sx;
+  const Y = (y: number) => offsetY + y * sy;
   const W = (w: number) => w * sx;
   const H = (h: number) => h * sy;
   const S = (s: number) => s * fs;
