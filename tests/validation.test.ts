@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { validateAppSettings, validateBackupsSettings, validateBol, validateBolHistoryRecord, validateBolItemRecord, validateCatalogRecord, validateCompanySettings, validateDisplaySettings, validateInvHistoryRecord, validateSetupComplete, validateStockRecord, validateTemplateRecord } from '../src/shared/validation';
 import { validateInvItem } from '../src/shared/inventory';
 import { blankBol, DEFAULT_SETTINGS } from '../src/shared/types';
+import type { AppSettings } from '../src/shared/types';
+import { Store } from '../src/main/db';
 
 function validBol() {
   return {
@@ -429,6 +431,54 @@ describe('validateAppSettings (aggregate gate for the restore path)', () => {
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, numbering: null })).toEqual(['Numbering settings must be an object.']);
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, company: { ...DEFAULT_SETTINGS.company, name: 123 } })).toEqual(['Company name must be text.']);
     expect(validateAppSettings({ ...DEFAULT_SETTINGS, setupComplete: 'false' })).toEqual(['Setup complete must be true or false.']);
+  });
+});
+
+describe('Store.saveSettings gate (bay-settings-store-gate)', () => {
+  const clone = (): AppSettings => JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+
+  it('rejects the probed invalid settings with the house messages and writes nothing', () => {
+    const store = new Store(':memory:');
+    const bad: Array<[unknown, string]> = [
+      [{ ...clone(), brandName: 42 }, 'Brand name must be text.'],
+      [{ ...clone(), theme: 'garbage' }, 'Theme must be light or dark.'],
+      [{ ...clone(), units: 'parsecs' }, 'Units must be imperial or metric.'],
+      [{ ...clone(), numbering: null }, 'Numbering settings must be an object.'],
+      [{ ...clone(), print: null }, 'Print settings must be an object.'],
+      [{ ...clone(), company: { ...clone().company, name: 123 } }, 'Company name must be text.'],
+      [{ ...clone(), backups: null }, 'Backups settings must be an object.'],
+      [{ ...clone(), setupComplete: 'false' }, 'Setup complete must be true or false.'],
+      [null, 'Settings must be an object.'],
+      ['garbage', 'Settings must be an object.'],
+    ];
+    for (const [value, message] of bad) {
+      expect(() => store.saveSettings(value as AppSettings)).toThrow(message);
+    }
+    // Nothing was written: a fresh store still reads the defaults,
+    // and getSettings never throws on a poisoned company name.
+    expect(store.getSettings()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('keeps valid settings byte-for-byte, including the internal numbering save-back flow', () => {
+    const store = new Store(':memory:');
+    const custom = clone();
+    custom.brandName = 'Bay Crane Studio';
+    custom.theme = 'dark';
+    store.saveSettings(custom);
+    expect(store.getSettings()).toEqual(custom);
+    // bol:next-number / bol:duplicate save getSettings() back with an
+    // advanced counter: that flow must keep working through the gate.
+    const back = store.getSettings();
+    back.numbering = { ...back.numbering, nextNumber: back.numbering.nextNumber + 1 };
+    store.saveSettings(back);
+    expect(store.getSettings().numbering.nextNumber).toBe(custom.numbering.nextNumber + 1);
+  });
+
+  it('a rejected save leaves the previously stored valid settings untouched', () => {
+    const store = new Store(':memory:');
+    store.saveSettings(clone());
+    expect(() => store.saveSettings({ ...clone(), theme: 'garbage' } as unknown as AppSettings)).toThrow('Theme must be light or dark.');
+    expect(store.getSettings()).toEqual(DEFAULT_SETTINGS);
   });
 });
 

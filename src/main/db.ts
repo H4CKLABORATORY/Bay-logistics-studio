@@ -273,6 +273,23 @@ export class Store {
     return merged;
   }
   saveSettings(s: AppSettings) {
+    // Input gate (pieza bay-settings-store-gate): this was the last
+    // live write route whose content gate ran only in the IPC layer
+    // (settings:set checks each block by hand) and in the restore
+    // gate in this same file (validateAppSettings on the parsed
+    // backup) — never in the Store itself. Measured against the real
+    // Store (probe 10/10): a numeric brandName, a garbage theme and
+    // units, null numbering/print/backups blocks, a numeric company
+    // name, a text setupComplete, a null settings value and a garbage
+    // string were ALL stored verbatim — and the numeric company name
+    // then made every later getSettings() throw
+    // ("merged.company[k]?.trim is not a function"). The internal
+    // callers (bol:next-number, bol:duplicate) save back getSettings()
+    // output, which the defaults merge keeps valid, so they are
+    // unaffected. Apply the aggregate validator first, with the same
+    // messages the IPC layer shows; valid settings do not change.
+    const settingsErrors = validateAppSettings(s);
+    if (settingsErrors.length) throw new Error(settingsErrors.join(' '));
     this.db.prepare(`INSERT INTO settings (key, value) VALUES ('app', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(JSON.stringify(s));
   }
 
