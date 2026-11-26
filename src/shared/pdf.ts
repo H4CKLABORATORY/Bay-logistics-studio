@@ -14,7 +14,8 @@
 //
 // BRAND RULE: nothing about the company is hard-coded here. The logo block
 // and the SHIP FROM block are drawn from PdfOptions (companyName /
-// companyAddress / companyPhone / companyWebsite), which the main process
+// companyAddress / companyPhone / companyEmail / companyWebsite), which
+// the main process
 // fills from the configurable company settings. The Bay Crane values are
 // only the DEFAULT company settings (see DEFAULT_SETTINGS in types.ts).
 // Changing company settings changes the header and SHIP FROM blocks.
@@ -30,6 +31,7 @@ export interface PdfOptions {
   companyName?: string;
   companyAddress?: string;
   companyPhone?: string;
+  companyEmail?: string;
   companyWebsite?: string;
 }
 
@@ -121,6 +123,14 @@ export async function generateBolPdf(
   const companyName = (opts.companyName ?? '').trim();
   const companyAddress = (opts.companyAddress ?? '').trim();
   const companyPhone = (opts.companyPhone ?? '').trim();
+  // Company email (pieza bay-company-email-consumer): the last
+  // company field with no consumer — editable in Settings and the
+  // Setup Wizard and gated by validateCompanySettings, but no PDF
+  // route ever passed it and PdfOptions had no field for it, so a
+  // company email never reached the BOL. It now sits in the SHIP
+  // FROM company block between phone and website, like the other
+  // contact lines; an absent or blank email adds no line.
+  const companyEmail = (opts.companyEmail ?? '').trim();
   const companyWebsite = (opts.companyWebsite ?? '').trim();
   // SHIP FROM: the BOL's own value when given, else the company block.
   const shipFromLines: string[] = doc.shipFrom && doc.shipFrom.trim()
@@ -129,6 +139,7 @@ export async function generateBolPdf(
         ...(companyName ? [companyName] : []),
         ...splitAddressLines(companyAddress),
         ...(companyPhone ? [companyPhone] : []),
+        ...(companyEmail ? [companyEmail] : []),
         ...(companyWebsite ? [companyWebsite] : []),
       ];
 
@@ -202,8 +213,14 @@ export async function generateBolPdf(
     hline(36, 576, 649);
     text('SHIP FROM', 43, 655, 9, bold);
     text('DELIVERY ADDRESS', 313, 655, 9, bold);
+    // The company block is five lines at the classic 15-unit step
+    // (name, two address lines, phone, website); the email line
+    // makes six, so the step tightens to 12 only past five lines
+    // and the last line stays inside the box (632 - 5*12 = 572).
+    // Five or fewer lines render byte-identically to before.
+    const shipStep = shipFromLines.length > 5 ? 12 : 15;
     shipFromLines.forEach((ln, i) => {
-      const yy = 632 - i * 15;
+      const yy = 632 - i * shipStep;
       if (i === 0 && !doc.shipFrom?.trim()) text(ln, 43, yy, 9.4, bold, MAROON);
       else if (i === shipFromLines.length - 1 && !doc.shipFrom?.trim() && companyWebsite && ln === companyWebsite) text(ln, 43, yy, 8, font, MID_GREY);
       else text(ln, 43, yy, 8.5);
