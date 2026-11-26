@@ -3,6 +3,7 @@ import { api } from '../api';
 import type { AppSettings, PublicUser, SessionUser } from '../../shared/types';
 import { BASE_TEMPLATES, getTemplate } from '../../shared/templates';
 import { nextBolPreviews } from '../../shared/bolNumbering';
+import { formatDateForDisplay } from '../../shared/dates';
 
 export default function Settings({ settings, onSaved, currentUser }: { settings: AppSettings; onSaved: (s: AppSettings) => void; currentUser: SessionUser | null }) {
   const [s, setS] = useState<AppSettings>(settings);
@@ -115,6 +116,13 @@ export default function Settings({ settings, onSaved, currentUser }: { settings:
               <option value="metric">Metric (kg)</option>
             </select>
           </div>
+          <div><label>Date format</label>
+            <select value={s.dateFormat} onChange={(e) => setS({ ...s, dateFormat: e.target.value })}>
+              <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+              <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+              <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -208,7 +216,7 @@ export default function Settings({ settings, onSaved, currentUser }: { settings:
           <button className="btn" onClick={doBackup}>Export backup (.json)</button>
           <button className="btn danger" onClick={doRestore}>Restore from backup…</button>
         </div>
-        <p className="muted">Last backup: {s.backups.lastBackupAt ? s.backups.lastBackupAt.slice(0, 10) : 'never'}.</p>
+        <p className="muted">Last backup: {s.backups.lastBackupAt ? formatDateForDisplay(s.backups.lastBackupAt.slice(0, 10), s.dateFormat) : 'never'}.</p>
         <label className="check-row"><span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={s.backups.autoBackup} onChange={(e) => setS({ ...s, backups: { ...s.backups, autoBackup: e.target.checked } })} /> Remind about backups</span></label>
       </div>
 

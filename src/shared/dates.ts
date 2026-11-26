@@ -19,3 +19,18 @@ export function isValidCalendarDate(value: unknown): value is string {
   if (year >= 0 && year < 100) d.setUTCFullYear(year);
   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
+
+// Display formatter for the dateFormat setting (pieza
+// bay-dateformat-consumer). The setting was validated by
+// validateDisplaySettings and chosen in the Setup Wizard, but nothing ever
+// read it: every date-only value rendered raw ISO. Frontier: the default
+// 'YYYY-MM-DD', an unknown format, or a value that is not a real calendar
+// date-only string returns the input byte for byte, so existing rendering
+// only changes when the user actually picked another format.
+export function formatDateForDisplay(value: unknown, dateFormat: unknown): string {
+  if (typeof value !== 'string') return '';
+  if (!isValidCalendarDate(value)) return value;
+  if (dateFormat !== 'MM/DD/YYYY' && dateFormat !== 'DD/MM/YYYY') return value;
+  const [year, month, day] = value.split('-');
+  return dateFormat === 'MM/DD/YYYY' ? `${month}/${day}/${year}` : `${day}/${month}/${year}`;
+}

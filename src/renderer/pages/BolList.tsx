@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
-import type { BolDocument, BolHistoryEntry } from '../../shared/types';
+import type { AppSettings, BolDocument, BolHistoryEntry } from '../../shared/types';
+import { formatDateForDisplay } from '../../shared/dates';
 import type { View } from '../App';
 
 type SortKey = 'bolNumber' | 'date' | 'requestBy' | 'shipFrom';
 
 export default function BolList({ go }: { go: (v: View) => void }) {
   const [bols, setBols] = useState<BolDocument[]>([]);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
   const [search, setSearch] = useState('');
   const [templateFilter, setTemplateFilter] = useState('all');
   const [sortKey, setSortKey] = useState<SortKey>('date');
@@ -29,6 +31,7 @@ export default function BolList({ go }: { go: (v: View) => void }) {
 
   useEffect(() => {
     load('');
+    api.settingsGet().then(setSettings).catch(() => setSettings(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -140,7 +143,7 @@ export default function BolList({ go }: { go: (v: View) => void }) {
               <tr key={b.id}>
                 <td><strong>{b.bolNumber}</strong></td>
                 <td><span className="badge">{b.template}</span></td>
-                <td>{b.date}</td>
+                <td>{formatDateForDisplay(b.date, settings?.dateFormat)}</td>
                 <td>{b.shipFrom}</td>
                 <td>{b.requestBy}</td>
                 <td>{b.items.length}</td>
