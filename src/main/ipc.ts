@@ -12,8 +12,8 @@ import { sanitizeIpcError } from '../shared/errors';
 import { generateBolPdf } from '../shared/pdf';
 import { generateReportPdf } from './reportPdf';
 import {
-  groupBolsByCustomer, groupBolsByPeriod, isValidDateRange, rowsToCsv,
-  summarizeInventory, summarizeMovements,
+  displayWeight, groupBolsByCustomer, groupBolsByPeriod, isValidDateRange, rowsToCsv,
+  summarizeInventory, summarizeMovements, weightUnitLabel,
 } from '../shared/reports';
 import type { Store } from './db';
 import { authStatus, createAccount, deleteAccount, listAccounts, login, logout } from './accounts';
@@ -490,8 +490,8 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         const rows = store.getReportBols(from, to);
         const byPeriod = groupBolsByPeriod(rows, 'day');
         const byCustomer = groupBolsByCustomer(rows);
-        csv = rowsToCsv(['Period', 'BOLs', 'Items', 'Total qty', 'Total weight'],
-          byPeriod.map((r) => [r.period, r.bolCount, r.totalItems, r.totalQty, Number(r.totalWeight.toFixed(2))]))
+        csv = rowsToCsv(['Period', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
+          byPeriod.map((r) => [r.period, r.bolCount, r.totalItems, r.totalQty, Number(displayWeight(r.totalWeight, settings.units).toFixed(2))]))
           + '\r\n'
           + rowsToCsv(['Customer', 'BOLs', 'Items', 'Total qty'],
             byCustomer.map((r) => [r.customer, r.bolCount, r.totalItems, r.totalQty]));
@@ -512,7 +512,6 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
       } else {
         return fail(`Unknown report "${String(kind)}"`);
       }
-      void settings;
       return ok(await saveExportFile(name, [{ name: 'CSV', extensions: ['csv'] }], csv));
     } catch (err) {
       return fail(sanitizeIpcError(err));
@@ -530,8 +529,8 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         const rows = store.getReportBols(from, to);
         const byPeriod = groupBolsByPeriod(rows, 'day');
         bytes = await generateReportPdf('BOLs by day', `${from} → ${to} · ${rows.length} BOLs`,
-          ['Date', 'BOLs', 'Items', 'Total qty', 'Total weight'],
-          byPeriod.map((r) => [r.period, String(r.bolCount), String(r.totalItems), String(r.totalQty), r.totalWeight.toFixed(1)]),
+          ['Date', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
+          byPeriod.map((r) => [r.period, String(r.bolCount), String(r.totalItems), String(r.totalQty), displayWeight(r.totalWeight, settings.units).toFixed(1)]),
           settings.brandName);
         name = `logistics-studio-report-bols-${stamp}.pdf`;
       } else if (kind === 'movements') {

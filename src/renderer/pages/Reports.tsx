@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import {
-  defaultRange, groupBolsByCustomer, groupBolsByPeriod, isValidDateRange,
-  summarizeInventory, summarizeMovements,
+  defaultRange, displayWeight, groupBolsByCustomer, groupBolsByPeriod, isValidDateRange,
+  summarizeInventory, summarizeMovements, weightUnitLabel,
   type ReportBolRow, type ReportInventoryRow, type ReportMovementRow,
 } from '../../shared/reports';
+import type { AppSettings } from '../../shared/types';
 
 type Kind = 'bols' | 'movements' | 'inventory';
 
@@ -20,19 +21,22 @@ export default function Reports() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [settings, setSettings] = useState<AppSettings | null>(null);
 
   const load = async (from: string, to: string) => {
     setLoading(true);
     setError('');
     try {
-      const [b, m, inv] = await Promise.all([
+      const [b, m, inv, s] = await Promise.all([
         api.reportBols(from, to),
         api.reportMovements(from, to),
         api.reportInventory(),
+        api.settingsGet().catch(() => null),
       ]);
       setBols(b);
       setMovements(m);
       setInventory(inv);
+      setSettings(s);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -112,14 +116,14 @@ export default function Reports() {
           <div className="grid">
             <div className="stat"><div className="num">{bols.length}</div><div className="lbl">BOLs in range</div></div>
             <div className="stat"><div className="num">{byPeriod.reduce((s, r) => s + r.totalQty, 0)}</div><div className="lbl">Total quantity</div></div>
-            <div className="stat"><div className="num">{byPeriod.reduce((s, r) => s + r.totalWeight, 0).toFixed(1)}</div><div className="lbl">Total weight (lb)</div></div>
+            <div className="stat"><div className="num">{displayWeight(byPeriod.reduce((s, r) => s + r.totalWeight, 0), settings?.units).toFixed(1)}</div><div className="lbl">Total weight ({weightUnitLabel(settings?.units)})</div></div>
           </div>
           <h2>BOLs by {granularity === 'day' ? 'day' : 'week'}</h2>
           {byPeriod.length === 0 ? <div className="card"><p className="empty">No BOLs in this range.</p></div> : (
             <table>
-              <thead><tr><th>{granularity === 'day' ? 'Date' : 'Week starting'}</th><th>BOLs</th><th>Items</th><th>Total qty</th><th>Total weight</th></tr></thead>
+              <thead><tr><th>{granularity === 'day' ? 'Date' : 'Week starting'}</th><th>BOLs</th><th>Items</th><th>Total qty</th><th>Total weight ({weightUnitLabel(settings?.units)})</th></tr></thead>
               <tbody>{byPeriod.map((r) => (
-                <tr key={r.period}><td>{r.period}</td><td>{r.bolCount}</td><td>{r.totalItems}</td><td>{r.totalQty}</td><td>{r.totalWeight.toFixed(1)}</td></tr>
+                <tr key={r.period}><td>{r.period}</td><td>{r.bolCount}</td><td>{r.totalItems}</td><td>{r.totalQty}</td><td>{displayWeight(r.totalWeight, settings?.units).toFixed(1)}</td></tr>
               ))}</tbody>
             </table>
           )}

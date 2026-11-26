@@ -126,6 +126,25 @@ export function weightToLb(raw: string | null | undefined): number {
   return /kg/i.test(String(raw)) ? n * LB_PER_KG : n;
 }
 
+// Display conversion for the units setting (pieza bay-units-consumer).
+// The setting was validated by validateDisplaySettings and chosen in
+// Settings and the Setup Wizard, but nothing ever read it: the report
+// totals below are canonical pounds (groupBolsByPeriod sums weightToLb)
+// and always rendered in lb. Frontier: only an explicit 'metric' choice
+// converts the lb-canonical AGGREGATE to kg; imperial, an unknown value
+// or a missing one keeps the pound value exactly. Individual free-text
+// weights ('150 lbs' on a BOL line) are never reinterpreted — their own
+// suffix already says their unit, and weightToLb already folded them
+// into the aggregate.
+export function weightUnitLabel(units: unknown): 'lb' | 'kg' {
+  return units === 'metric' ? 'kg' : 'lb';
+}
+
+export function displayWeight(totalWeightLb: number, units: unknown): number {
+  if (!Number.isFinite(totalWeightLb)) return 0;
+  return units === 'metric' ? totalWeightLb / LB_PER_KG : totalWeightLb;
+}
+
 /** Monday (YYYY-MM-DD) of the week containing `dateStr` (YYYY-MM-DD).
  *  A string that is not a REAL calendar date is returned unchanged (the
  *  same fallback the NaN branch below gave malformed strings): the Date
