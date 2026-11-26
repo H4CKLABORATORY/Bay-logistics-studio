@@ -534,14 +534,14 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         bytes = await generateReportPdf('BOLs by day', `${from} → ${to} · ${rows.length} BOLs`,
           ['Date', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
           byPeriod.map((r) => [r.period, String(r.bolCount), String(r.totalItems), String(r.totalQty), displayWeight(r.totalWeight, settings.units).toFixed(1)]),
-          settings.brandName);
+          settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation });
         name = `logistics-studio-report-bols-${stamp}.pdf`;
       } else if (kind === 'movements') {
         const summary = summarizeMovements(store.getReportMovements(from, to));
         bytes = await generateReportPdf('Movements summary', `${from} → ${to}`,
           ['SKU', 'Item', 'Entries', 'Entry qty', 'Exits', 'Exit qty', 'Moves', 'Move qty'],
           summary.map((r) => [r.sku, r.name, String(r.entries), String(r.entryQty), String(r.exits), String(r.exitQty), String(r.moves), String(r.moveQty)]),
-          settings.brandName);
+          settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation });
         name = `logistics-studio-report-movements-${stamp}.pdf`;
       } else if (kind === 'inventory') {
         const inv = store.getReportInventory();
@@ -549,7 +549,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         bytes = await generateReportPdf('Inventory overview', `As of ${stamp} · ${summary.totalUnits} units, ${summary.distinctSkus} SKUs, ${summary.palletCount} pallets, ${summary.boxCount} boxes`,
           ['SKU', 'Item', 'Total units', 'Locations used'],
           summary.rows.map((r) => [r.sku, r.name, String(r.totalQty), String(r.locationsUsed)]),
-          settings.brandName);
+          settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation });
         name = `logistics-studio-report-inventory-${stamp}.pdf`;
       } else {
         return fail(`Unknown report "${String(kind)}"`);

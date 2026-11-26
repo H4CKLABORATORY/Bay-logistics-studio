@@ -22,18 +22,50 @@ export function safePdfText(text: string): string {
     .replace(/[^\x00-\xFF]/g, '?');
 }
 
+export interface ReportPdfOptions {
+  paperSize?: 'Letter' | 'A4';
+  orientation?: 'portrait' | 'landscape';
+}
+
+const REPORT_PAPER = {
+  Letter: { w: 612, h: 792 },
+  A4: { w: 595.28, h: 841.89 },
+} as const;
+
+/** Page resolver for the report PDF (pieza bay-report-pdf-paper-consumer).
+ *  The print paperSize / orientation settings were editable in Settings,
+ *  gated by validatePrintSettings and already honoured by the BOL PDF
+ *  and the Electron printout — but generateReportPdf hardcoded Letter
+ *  portrait and the reports:export-pdf route never passed the settings
+ *  it already loaded, so an A4 or landscape choice never reached a
+ *  report export (probe measured: a call carrying A4+landscape came out
+ *  at the same 612x792 as the default). Only values the print gate
+ *  itself accepts survive; anything else resolves to Letter portrait,
+ *  which is exactly the previous layout. */
+export function resolveReportPage(
+  paperSize?: 'Letter' | 'A4',
+  orientation?: 'portrait' | 'landscape',
+): { width: number; height: number } {
+  const paper = REPORT_PAPER[paperSize === 'A4' ? 'A4' : 'Letter'];
+  return orientation === 'landscape'
+    ? { width: paper.h, height: paper.w }
+    : { width: paper.w, height: paper.h };
+}
+
 export async function generateReportPdf(
   title: string,
   subtitle: string,
   headers: string[],
   rows: string[][],
   brandName = 'Logistics Studio',
+  opts: ReportPdfOptions = {},
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const W = 612;
-  const H = 792;
+  const pageSize = resolveReportPage(opts.paperSize, opts.orientation);
+  const W = pageSize.width;
+  const H = pageSize.height;
   const MARGIN = 40;
   const ROW_H = 20;
   const TITLE_SIZE = 18;
