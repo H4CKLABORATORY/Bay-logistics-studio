@@ -66,10 +66,10 @@ export default function App() {
   // Accounts gate (Phase 9): fresh database → create the admin account;
   // existing accounts → sign in. The app itself only renders after login.
   if (!auth.hasUsers) {
-    return <AuthScreen hasUsers={false} onAuthed={(u) => setAuth({ hasUsers: true, user: u })} />;
+    return <AuthScreen hasUsers={false} brandName={settings.brandName} onAuthed={(u) => setAuth({ hasUsers: true, user: u })} />;
   }
   if (!auth.user) {
-    return <AuthScreen hasUsers onAuthed={(u) => setAuth({ hasUsers: true, user: u })} />;
+    return <AuthScreen hasUsers brandName={settings.brandName} onAuthed={(u) => setAuth({ hasUsers: true, user: u })} />;
   }
 
   if (!settings.setupComplete) {

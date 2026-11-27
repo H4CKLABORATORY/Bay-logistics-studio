@@ -4,8 +4,9 @@
 import { useState } from 'react';
 import { api } from '../api';
 import type { SessionUser } from '../../shared/types';
+import { displayBrandName } from '../../shared/types';
 
-export default function AuthScreen({ hasUsers, onAuthed }: { hasUsers: boolean; onAuthed: (u: SessionUser) => void }) {
+export default function AuthScreen({ hasUsers, onAuthed, brandName }: { hasUsers: boolean; onAuthed: (u: SessionUser) => void; brandName?: unknown }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -43,7 +44,7 @@ export default function AuthScreen({ hasUsers, onAuthed }: { hasUsers: boolean; 
 
   return (
     <div className="main" style={{ maxWidth: 480, margin: '60px auto' }}>
-      <h1>Logistics Studio</h1>
+      <h1>{displayBrandName(brandName)}</h1>
       {hasUsers ? (
         <p className="sub">Inicia sesión con tu cuenta para continuar.</p>
       ) : (

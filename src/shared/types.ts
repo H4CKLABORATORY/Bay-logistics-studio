@@ -318,6 +318,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
 };
 
+/** Display name for the brandName setting (pieza
+ *  bay-brandname-auth-consumer): a stored brand name is shown verbatim;
+ *  an absent, non-text or blank-only value falls back to the factory
+ *  default, the same fallback the PDF generator applies with
+ *  `opts.brandName ?? 'Logistics Studio'`. Pure, so every surface that
+ *  renders before/without the full settings object can share it. */
+export function displayBrandName(value: unknown): string {
+  return typeof value === 'string' && value.trim() !== '' ? value : DEFAULT_SETTINGS.brandName;
+}
+
 export function blankBol(template: BolTemplateKey = 'warehouse'): BolDocument {
   return {
     bolNumber: '',
