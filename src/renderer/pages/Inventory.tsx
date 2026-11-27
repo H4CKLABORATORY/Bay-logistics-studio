@@ -3,14 +3,16 @@
 // finds BOL line items with that RR, their BOLs, and BOL-linked movements.
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { formatTimestampForDisplay } from '../../shared/dates';
 import { buildLocationCode, parseLocationCode } from '../../shared/inventory';
-import type { InvItem, InvLocation, InvMovement, InvStockRow, InventorySearchResult, SessionUser } from '../../shared/types';
+import type { AppSettings, InvItem, InvLocation, InvMovement, InvStockRow, InventorySearchResult, SessionUser } from '../../shared/types';
 
 export default function Inventory({ currentUser }: { currentUser?: SessionUser | null }) {
   const [items, setItems] = useState<InvItem[]>([]);
   const [locations, setLocations] = useState<Array<InvLocation & { stockQty: number }>>([]);
   const [stock, setStock] = useState<InvStockRow[]>([]);
   const [movements, setMovements] = useState<InvMovement[]>([]);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
   const [search, setSearch] = useState('');
   const [searchResult, setSearchResult] = useState<InventorySearchResult | null>(null);
   const [error, setError] = useState('');
@@ -37,10 +39,11 @@ export default function Inventory({ currentUser }: { currentUser?: SessionUser |
 
   const load = async () => {
     try {
-      const [it, loc, st, mv] = await Promise.all([
+      const [it, loc, st, mv, cfg] = await Promise.all([
         api.inventoryItems(), api.inventoryLocations(), api.inventoryStock(), api.inventoryMovements(50),
+        api.settingsGet().catch(() => null),
       ]);
-      setItems(it); setLocations(loc); setStock(st); setMovements(mv);
+      setItems(it); setLocations(loc); setStock(st); setMovements(mv); setSettings(cfg);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -222,7 +225,7 @@ export default function Inventory({ currentUser }: { currentUser?: SessionUser |
       {movements.length === 0 ? <p className="muted">No movements yet.</p> : (
         <table><thead><tr><th>When</th><th>Type</th><th>Item</th><th>Qty</th><th>From</th><th>To</th><th>BOL</th><th>RR</th><th>By</th></tr></thead>
           <tbody>{movements.map((m) => (
-            <tr key={m.id}><td>{(m.createdAt ?? '').slice(0, 19).replace('T', ' ')}</td><td>{m.type}</td><td>{m.sku} — {m.itemName}</td><td>{m.quantity}</td><td>{m.fromLocationCode ?? '—'}</td><td>{m.toLocationCode ?? '—'}</td><td>{m.bolNumber ?? '—'}</td><td>{m.rrNumber || '—'}</td><td>{m.user || '—'}</td></tr>
+            <tr key={m.id}><td>{formatTimestampForDisplay((m.createdAt ?? '').slice(0, 19).replace('T', ' '), settings?.dateFormat)}</td><td>{m.type}</td><td>{m.sku} — {m.itemName}</td><td>{m.quantity}</td><td>{m.fromLocationCode ?? '—'}</td><td>{m.toLocationCode ?? '—'}</td><td>{m.bolNumber ?? '—'}</td><td>{m.rrNumber || '—'}</td><td>{m.user || '—'}</td></tr>
           ))}</tbody>
         </table>
       )}

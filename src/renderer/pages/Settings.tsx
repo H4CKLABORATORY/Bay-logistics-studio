@@ -240,7 +240,7 @@ export default function Settings({ settings, onSaved, currentUser }: { settings:
                   <tr key={u.id}>
                     <td><strong>{u.username}</strong>{u.id === currentUser.id ? ' (tú)' : ''}</td>
                     <td>{u.role === 'admin' ? 'Administrador' : 'Usuario'}</td>
-                    <td>{(u.createdAt ?? '').slice(0, 10)}</td>
+                    <td>{formatDateForDisplay((u.createdAt ?? '').slice(0, 10), s.dateFormat)}</td>
                     <td>{u.id !== currentUser.id && <button className="btn btn-sm danger" onClick={() => void doDeleteUser(u)}>Eliminar</button>}</td>
                   </tr>
                 ))}

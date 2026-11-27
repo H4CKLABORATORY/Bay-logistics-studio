@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { AppSettings, BolDocument, DashboardStats } from '../../shared/types';
 import { backupReminder } from '../../shared/backups';
-import { formatDateForDisplay } from '../../shared/dates';
+import { formatDateForDisplay, formatTimestampForDisplay } from '../../shared/dates';
 import type { View } from '../App';
 
 export default function Dashboard({ go }: { go: (v: View) => void }) {
@@ -119,7 +119,7 @@ export default function Dashboard({ go }: { go: (v: View) => void }) {
               <tbody>
                 {stats.recentActivity.map((a) => (
                   <tr key={`${a.source}-${a.id}`}>
-                    <td>{a.createdAt.slice(0, 19).replace('T', ' ')}</td>
+                    <td>{formatTimestampForDisplay(a.createdAt.slice(0, 19).replace('T', ' '), settings?.dateFormat)}</td>
                     <td><span className="badge">{a.source === 'bol' ? `BOL ${a.ref}` : a.ref}</span></td>
                     <td>{a.action}</td>
                     <td>{a.username ?? ''}</td>

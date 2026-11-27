@@ -34,3 +34,22 @@ export function formatDateForDisplay(value: unknown, dateFormat: unknown): strin
   const [year, month, day] = value.split('-');
   return dateFormat === 'MM/DD/YYYY' ? `${month}/${day}/${year}` : `${day}/${month}/${year}`;
 }
+
+// Timestamp variant of the dateFormat consumer (pieza
+// bay-timestamp-dateformat-consumer). The audit/activity timestamps are
+// stored by SQLite datetime('now') as 'YYYY-MM-DD HH:MM:SS' (an ISO 'T'
+// separator is accepted too): only the leading calendar date reorders
+// under an explicit MM/DD/YYYY or DD/MM/YYYY choice; the separator and
+// the time tail pass through byte for byte. Frontier: the default (and
+// any unknown) format, a value whose leading date is not a real calendar
+// date, or a value with no time separator after the date renders exactly
+// as the input — a bare date-only string is formatDateForDisplay's job.
+export function formatTimestampForDisplay(value: unknown, dateFormat: unknown): string {
+  if (typeof value !== 'string') return '';
+  if (dateFormat !== 'MM/DD/YYYY' && dateFormat !== 'DD/MM/YYYY') return value;
+  const sep = value.charAt(10);
+  if (sep !== ' ' && sep !== 'T') return value;
+  const datePart = value.slice(0, 10);
+  if (!isValidCalendarDate(datePart)) return value;
+  return formatDateForDisplay(datePart, dateFormat) + value.slice(10);
+}

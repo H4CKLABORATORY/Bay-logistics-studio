@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import type { AppSettings, BolDocument, BolHistoryEntry } from '../../shared/types';
-import { formatDateForDisplay } from '../../shared/dates';
+import { formatDateForDisplay, formatTimestampForDisplay } from '../../shared/dates';
 import type { View } from '../App';
 
 type SortKey = 'bolNumber' | 'date' | 'requestBy' | 'shipFrom';
@@ -171,7 +171,7 @@ export default function BolList({ go }: { go: (v: View) => void }) {
                 <thead><tr><th>When</th><th>BOL</th><th>Action</th><th>By</th><th>Detail</th></tr></thead>
                 <tbody>
                   {history.map((h) => (
-                    <tr key={h.id}><td>{h.createdAt}</td><td>{h.bolNumber}</td><td>{h.action}</td><td>{h.username ?? ''}</td><td>{h.detail}</td></tr>
+                    <tr key={h.id}><td>{formatTimestampForDisplay(h.createdAt, settings?.dateFormat)}</td><td>{h.bolNumber}</td><td>{h.action}</td><td>{h.username ?? ''}</td><td>{h.detail}</td></tr>
                   ))}
                 </tbody>
               </table>
