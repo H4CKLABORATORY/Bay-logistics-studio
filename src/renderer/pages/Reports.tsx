@@ -8,6 +8,7 @@ import {
   type ReportBolRow, type ReportInventoryRow, type ReportMovementRow,
 } from '../../shared/reports';
 import type { AppSettings } from '../../shared/types';
+import { formatDateForDisplay } from '../../shared/dates';
 
 type Kind = 'bols' | 'movements' | 'inventory';
 
@@ -123,7 +124,7 @@ export default function Reports() {
             <table>
               <thead><tr><th>{granularity === 'day' ? 'Date' : 'Week starting'}</th><th>BOLs</th><th>Items</th><th>Total qty</th><th>Total weight ({weightUnitLabel(settings?.units)})</th></tr></thead>
               <tbody>{byPeriod.map((r) => (
-                <tr key={r.period}><td>{r.period}</td><td>{r.bolCount}</td><td>{r.totalItems}</td><td>{r.totalQty}</td><td>{displayWeight(r.totalWeight, settings?.units).toFixed(1)}</td></tr>
+                <tr key={r.period}><td>{formatDateForDisplay(r.period, settings?.dateFormat)}</td><td>{r.bolCount}</td><td>{r.totalItems}</td><td>{r.totalQty}</td><td>{displayWeight(r.totalWeight, settings?.units).toFixed(1)}</td></tr>
               ))}</tbody>
             </table>
           )}
@@ -145,7 +146,7 @@ export default function Reports() {
             <div className="stat"><div className="num">{movements.filter((m) => m.type === 'move').length}</div><div className="lbl">Moves</div></div>
             <div className="stat"><div className="num">{movements.reduce((s, m) => s + m.quantity, 0)}</div><div className="lbl">Total units moved</div></div>
           </div>
-          <h2>Movements per SKU ({range.from} → {range.to})</h2>
+          <h2>Movements per SKU ({formatDateForDisplay(range.from, settings?.dateFormat)} → {formatDateForDisplay(range.to, settings?.dateFormat)})</h2>
           {moveSummary.length === 0 ? <div className="card"><p className="empty">No movements in this range.</p></div> : (
             <table>
               <thead><tr><th>SKU</th><th>Item</th><th>Entries</th><th>Entry qty</th><th>Exits</th><th>Exit qty</th><th>Moves</th><th>Move qty</th></tr></thead>

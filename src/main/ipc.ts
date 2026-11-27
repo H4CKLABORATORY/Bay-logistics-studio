@@ -10,6 +10,7 @@ import { validateBackupsSettings, validateBol, validateCatalogRecord, validateCo
 import { parseLocationCode } from '../shared/inventory';
 import { sanitizeIpcError } from '../shared/errors';
 import { generateBolPdf } from '../shared/pdf';
+import { formatDateForDisplay } from '../shared/dates';
 import { generateReportPdf } from './reportPdf';
 import {
   displayWeight, groupBolsByCustomer, groupBolsByPeriod, isValidDateRange, rowsToCsv,
@@ -494,7 +495,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         const byPeriod = groupBolsByPeriod(rows, 'day');
         const byCustomer = groupBolsByCustomer(rows);
         csv = rowsToCsv(['Period', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
-          byPeriod.map((r) => [r.period, r.bolCount, r.totalItems, r.totalQty, Number(displayWeight(r.totalWeight, settings.units).toFixed(2))]))
+          byPeriod.map((r) => [formatDateForDisplay(r.period, settings.dateFormat), r.bolCount, r.totalItems, r.totalQty, Number(displayWeight(r.totalWeight, settings.units).toFixed(2))]))
           + '\r\n'
           + rowsToCsv(['Customer', 'BOLs', 'Items', 'Total qty'],
             byCustomer.map((r) => [r.customer, r.bolCount, r.totalItems, r.totalQty]));
@@ -531,14 +532,14 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
       if (kind === 'bols') {
         const rows = store.getReportBols(from, to);
         const byPeriod = groupBolsByPeriod(rows, 'day');
-        bytes = await generateReportPdf('BOLs by day', `${from} → ${to} · ${rows.length} BOLs`,
+        bytes = await generateReportPdf('BOLs by day', `${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${rows.length} BOLs`,
           ['Date', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
-          byPeriod.map((r) => [r.period, String(r.bolCount), String(r.totalItems), String(r.totalQty), displayWeight(r.totalWeight, settings.units).toFixed(1)]),
+          byPeriod.map((r) => [formatDateForDisplay(r.period, settings.dateFormat), String(r.bolCount), String(r.totalItems), String(r.totalQty), displayWeight(r.totalWeight, settings.units).toFixed(1)]),
           settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm });
         name = `logistics-studio-report-bols-${stamp}.pdf`;
       } else if (kind === 'movements') {
         const summary = summarizeMovements(store.getReportMovements(from, to));
-        bytes = await generateReportPdf('Movements summary', `${from} → ${to}`,
+        bytes = await generateReportPdf('Movements summary', `${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)}`,
           ['SKU', 'Item', 'Entries', 'Entry qty', 'Exits', 'Exit qty', 'Moves', 'Move qty'],
           summary.map((r) => [r.sku, r.name, String(r.entries), String(r.entryQty), String(r.exits), String(r.exitQty), String(r.moves), String(r.moveQty)]),
           settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm });
