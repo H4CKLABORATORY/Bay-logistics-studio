@@ -2,9 +2,26 @@ import { app, BrowserWindow, dialog } from 'electron';
 import path from 'node:path';
 import { Store } from './db';
 import { registerIpc } from './ipc';
+import { displayBrandName } from '../shared/types';
 
 let mainWindow: BrowserWindow | null = null;
 let store: Store | null = null;
+
+/** Window title (pieza bay-brandname-window-title-consumer): the
+ *  brandName chosen in Settings / the Setup Wizard ("shown in the app
+ *  & PDFs"), resolved through the same displayBrandName fallback the
+ *  sign-in screen uses — a stored name verbatim, the factory default
+ *  otherwise. The Store is created before the first window, so the
+ *  saved brand is already readable here; a settings read that fails
+ *  falls back to the default instead of blocking startup, so on a
+ *  fresh database the title reads exactly as before. */
+function windowTitle(): string {
+  try {
+    return displayBrandName(store?.getSettings().brandName);
+  } catch {
+    return displayBrandName(undefined);
+  }
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -12,7 +29,7 @@ function createWindow() {
     height: 860,
     minWidth: 900,
     minHeight: 600,
-    title: 'Logistics Studio',
+    title: windowTitle(),
     webPreferences: {
       // Security: no Node in the renderer, isolated context, preload-only bridge.
       contextIsolation: true,
