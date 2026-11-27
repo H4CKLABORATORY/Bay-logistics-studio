@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { AppSettings, PublicUser, SessionUser } from '../../shared/types';
-import { BASE_TEMPLATES, getTemplate } from '../../shared/templates';
+import { BASE_TEMPLATES, resolveTemplate } from '../../shared/templates';
 import { nextBolPreviews } from '../../shared/bolNumbering';
 import { formatDateForDisplay } from '../../shared/dates';
 
@@ -140,7 +140,7 @@ export default function Settings({ settings, onSaved, currentUser }: { settings:
           </div>
         </div>
         {nextBolPreviews(s.numbering).map((p) => (
-          <p key={p.template ?? 'global'} className="muted">Example next BOL{p.template ? ` (${getTemplate(p.template).name})` : ''}: {p.bolNumber}</p>
+          <p key={p.template ?? 'global'} className="muted">Example next BOL{p.template ? ` (${resolveTemplate(p.template, templates).name})` : ''}: {p.bolNumber}</p>
         ))}
       </div>
 

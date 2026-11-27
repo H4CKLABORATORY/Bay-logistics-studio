@@ -103,3 +103,61 @@ export const BASE_TEMPLATES: BaseTemplate[] = [
 export function getTemplate(key: BolTemplateKey): BaseTemplate {
   return BASE_TEMPLATES.find((t) => t.key === key) ?? BASE_TEMPLATES[0];
 }
+
+/** Stored-template consumer (pieza bay-template-stored-consumer): the
+ *  templates table is seeded from BASE_TEMPLATES and its rows are
+ *  editable through the templates API (gated by validateTemplateRecord
+ *  on update and on restore) and shown in Settings, but until now no
+ *  consumer ever read a stored row — the BOL form and the PDF
+ *  generator always used the static base, so renaming a template or
+ *  flipping one of its section flags changed nothing anywhere.
+ *  resolveTemplate merges the stored row for the key over its base:
+ *  a non-blank text name, a text description, a fields_json that
+ *  parses to the same shape the gate accepts (non-empty list, unique
+ *  non-blank keys, non-blank labels, boolean required) and 0/1 (or
+ *  boolean) flags win; anything absent or malformed falls back to
+ *  the base value for that part, so a row exactly as the seed wrote
+ *  it — or no row at all — resolves byte for byte to the base
+ *  template. Pure, so the form, the PDF generator and tests share it. */
+export function resolveTemplate(
+  key: BolTemplateKey,
+  storedRows?: readonly Record<string, unknown>[] | null,
+): BaseTemplate {
+  const base = getTemplate(key);
+  const row = storedRows?.find((r) => !!r && typeof r === 'object' && r.key === key);
+  if (!row) return base;
+  const name = typeof row.name === 'string' && row.name.trim() !== '' ? row.name : base.name;
+  const description = typeof row.description === 'string' ? row.description : base.description;
+  let fields = base.fields;
+  if (typeof row.fields_json === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(row.fields_json);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const seen = new Set<string>();
+        const clean: TemplateField[] = [];
+        let ok = true;
+        for (const f of parsed) {
+          if (!f || typeof f !== 'object' || Array.isArray(f)) { ok = false; break; }
+          const field = f as Record<string, unknown>;
+          if (typeof field.key !== 'string' || field.key.trim() === '' || seen.has(field.key)
+            || typeof field.label !== 'string' || field.label.trim() === ''
+            || typeof field.required !== 'boolean') { ok = false; break; }
+          seen.add(field.key);
+          clean.push({ key: field.key, label: field.label, required: field.required });
+        }
+        if (ok) fields = clean;
+      }
+    } catch { /* malformed JSON keeps the base fields */ }
+  }
+  const flag = (v: unknown, baseValue: boolean): boolean =>
+    v === 1 || v === true ? true : v === 0 || v === false ? false : baseValue;
+  return {
+    key: base.key,
+    name,
+    description,
+    fields,
+    hasWarehouseChecks: flag(row.has_warehouse_checks, base.hasWarehouseChecks),
+    hasInternalSignatures: flag(row.has_internal_signatures, base.hasInternalSignatures),
+    hasDeliveryReceipt: flag(row.has_delivery_receipt, base.hasDeliveryReceipt),
+  };
+}

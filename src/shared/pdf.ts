@@ -21,7 +21,7 @@
 // Changing company settings changes the header and SHIP FROM blocks.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import type { BolDocument, PrintSettings } from './types';
-import { getTemplate } from './templates';
+import { resolveTemplate } from './templates';
 
 export interface PdfOptions {
   paperSize?: 'Letter' | 'A4';
@@ -33,6 +33,10 @@ export interface PdfOptions {
   companyPhone?: string;
   companyEmail?: string;
   companyWebsite?: string;
+  /** Stored templates-table rows (pieza bay-template-stored-consumer):
+   *  when the main process passes them, the document's template is
+   *  resolved over its stored row; absent, the base template applies. */
+  storedTemplates?: readonly Record<string, unknown>[] | null;
 }
 
 export const BOL_FOOTER_DISCLAIMER =
@@ -139,7 +143,7 @@ export async function generateBolPdf(
   const fs = Math.min(sx, sy); // font scale
   const offsetX = margins.left * MM;
   const offsetY = margins.bottom * MM;
-  const template = getTemplate(doc.template);
+  const template = resolveTemplate(doc.template, opts.storedTemplates);
   const isWarehouse = template.hasWarehouseChecks;
 
   const pdf = await PDFDocument.create();

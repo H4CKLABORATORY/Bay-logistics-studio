@@ -4,7 +4,7 @@ import { blankBol, type BolDocument, type BolItem, type BolTemplateKey } from '.
 import { validateBol } from '../../shared/validation';
 import { parseEmailToBol } from '../../shared/emailParser';
 import { parseCsvItems } from '../../shared/csvImport';
-import { getTemplate } from '../../shared/templates';
+import { resolveTemplate } from '../../shared/templates';
 import { printFormDefaults } from '../../shared/printDefaults';
 
 const TEMPLATES: BolTemplateKey[] = ['warehouse', 'delivery', 'standard', 'return', 'transfer', 'pickup', 'custom'];
@@ -31,6 +31,7 @@ export default function BolForm({
   const [showPreview, setShowPreview] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
   const [printers, setPrinters] = useState<Array<{ name: string; displayName: string; isDefault?: boolean }>>([]);
+  const [storedTemplates, setStoredTemplates] = useState<Record<string, unknown>[]>([]);
   const [printCopies, setPrintCopies] = useState(1);
   const [printSilent, setPrintSilent] = useState(false);
   const [printerName, setPrinterName] = useState('');
@@ -38,7 +39,7 @@ export default function BolForm({
   const docRef = useRef(doc);
   docRef.current = doc;
   const isNew = bolId === undefined;
-  const tpl = getTemplate(doc.template);
+  const tpl = resolveTemplate(doc.template, storedTemplates);
 
   useEffect(() => {
     if (!bolId) {
@@ -56,6 +57,12 @@ export default function BolForm({
 
   useEffect(() => {
     api.printersList().then(setPrinters).catch(() => setPrinters([]));
+    // Stored template rows (pieza bay-template-stored-consumer): the
+    // templates table is editable through the templates API, but this
+    // form always rendered the static base template, so a renamed
+    // template or a flipped section flag never showed here. A failed
+    // load keeps the base templates, exactly as before.
+    api.templatesList().then(setStoredTemplates).catch(() => setStoredTemplates([]));
     // Seed the print controls from the Settings defaults (pieza
     // bay-print-defaults-consumer): "Default copies", "Silent print by
     // default" and "Default printer" were dead on this form — it
@@ -225,7 +232,7 @@ export default function BolForm({
           <div>
             <label>Template</label>
             <select value={doc.template} onChange={(e) => set('template', e.target.value as BolTemplateKey)}>
-              {TEMPLATES.map((t) => <option key={t} value={t}>{getTemplate(t).name}</option>)}
+              {TEMPLATES.map((t) => <option key={t} value={t}>{resolveTemplate(t, storedTemplates).name}</option>)}
             </select>
           </div>
           <div>
