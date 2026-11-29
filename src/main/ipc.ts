@@ -500,8 +500,8 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         csv = rowsToCsv(['Period', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
           byPeriod.map((r) => [formatDateForDisplay(r.period, settings.dateFormat), r.bolCount, r.totalItems, r.totalQty, Number(displayWeight(r.totalWeight, settings.units).toFixed(2))]))
           + '\r\n'
-          + rowsToCsv(['Customer', 'BOLs', 'Items', 'Total qty'],
-            byCustomer.map((r) => [r.customer, r.bolCount, r.totalItems, r.totalQty]));
+          + rowsToCsv(['Customer', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
+            byCustomer.map((r) => [r.customer, r.bolCount, r.totalItems, r.totalQty, Number(displayWeight(r.totalWeight, settings.units).toFixed(2))]));
         name = `logistics-studio-report-bols-${stamp}.csv`;
       } else if (kind === 'movements') {
         const summary = summarizeMovements(store.getReportMovements(from, to));

@@ -26,6 +26,7 @@ export interface BolsByCustomerEntry {
   bolCount: number;
   totalItems: number;
   totalQty: number;
+  totalWeight: number; // always pounds (lb), same canonical sum as by-period
 }
 
 export interface ReportMovementRow {
@@ -180,10 +181,11 @@ export function groupBolsByCustomer(rows: ReportBolRow[]): BolsByCustomerEntry[]
   const map = new Map<string, BolsByCustomerEntry>();
   for (const r of rows) {
     const key = r.customerName.trim() || '(no customer)';
-    const cur = map.get(key) ?? { customer: key, bolCount: 0, totalItems: 0, totalQty: 0 };
+    const cur = map.get(key) ?? { customer: key, bolCount: 0, totalItems: 0, totalQty: 0, totalWeight: 0 };
     cur.bolCount += 1;
     cur.totalItems += r.itemCount;
     cur.totalQty += r.totalQty;
+    cur.totalWeight += r.weights.reduce((sum, w) => sum + weightToLb(w), 0);
     map.set(key, cur);
   }
   return [...map.values()].sort((a, b) => b.bolCount - a.bolCount || (a.customer < b.customer ? -1 : 1));

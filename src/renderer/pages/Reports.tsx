@@ -131,9 +131,9 @@ export default function Reports() {
           <h2>By customer</h2>
           {byCustomer.length === 0 ? <div className="card"><p className="empty">No BOLs in this range.</p></div> : (
             <table>
-              <thead><tr><th>Customer</th><th>BOLs</th><th>Items</th><th>Total qty</th></tr></thead>
+              <thead><tr><th>Customer</th><th>BOLs</th><th>Items</th><th>Total qty</th><th>Total weight ({weightUnitLabel(settings?.units)})</th></tr></thead>
               <tbody>{byCustomer.map((r) => (
-                <tr key={r.customer}><td>{r.customer}</td><td>{r.bolCount}</td><td>{r.totalItems}</td><td>{r.totalQty}</td></tr>
+                <tr key={r.customer}><td>{r.customer}</td><td>{r.bolCount}</td><td>{r.totalItems}</td><td>{r.totalQty}</td><td>{displayWeight(r.totalWeight, settings?.units).toFixed(1)}</td></tr>
               ))}</tbody>
             </table>
           )}

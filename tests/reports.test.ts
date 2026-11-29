@@ -120,10 +120,11 @@ describe('groupBolsByPeriod', () => {
 describe('groupBolsByCustomer', () => {
   it('groups by customer, blank name becomes "(no customer)"', () => {
     const out = groupBolsByCustomer(bols);
-    expect(out).toEqual([
-      { customer: 'Acme', bolCount: 2, totalItems: 3, totalQty: 8 },
-      { customer: '(no customer)', bolCount: 1, totalItems: 1, totalQty: 1 },
-    ]);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ customer: 'Acme', bolCount: 2, totalItems: 3, totalQty: 8 });
+    expect(out[0].totalWeight).toBeCloseTo(12.5, 10);
+    expect(out[1]).toMatchObject({ customer: '(no customer)', bolCount: 1, totalItems: 1, totalQty: 1 });
+    expect(out[1].totalWeight).toBeCloseTo(7 * LB_PER_KG, 10);
   });
 });
 
