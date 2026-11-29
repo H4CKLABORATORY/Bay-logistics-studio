@@ -535,10 +535,13 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
       if (kind === 'bols') {
         const rows = store.getReportBols(from, to);
         const byPeriod = groupBolsByPeriod(rows, 'day');
+        const byCustomer = groupBolsByCustomer(rows);
         bytes = await generateReportPdf('BOLs by day', `${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${rows.length} BOLs`,
           ['Date', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
           byPeriod.map((r) => [formatDateForDisplay(r.period, settings.dateFormat), String(r.bolCount), String(r.totalItems), String(r.totalQty), displayWeight(r.totalWeight, settings.units).toFixed(1)]),
-          settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm });
+          settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm,
+            sections: [{ heading: 'By customer', headers: ['Customer', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
+              rows: byCustomer.map((r) => [r.customer, String(r.bolCount), String(r.totalItems), String(r.totalQty), displayWeight(r.totalWeight, settings.units).toFixed(1)]) }] });
         name = `logistics-studio-report-bols-${stamp}.pdf`;
       } else if (kind === 'movements') {
         const summary = summarizeMovements(store.getReportMovements(from, to));

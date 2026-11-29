@@ -23,10 +23,23 @@ export function safePdfText(text: string): string {
     .replace(/[^\x00-\xFF]/g, '?');
 }
 
+export interface ReportPdfSection {
+  heading: string;
+  headers: string[];
+  rows: string[][];
+}
+
 export interface ReportPdfOptions {
   paperSize?: 'Letter' | 'A4';
   orientation?: 'portrait' | 'landscape';
   marginsMm?: { top: number; right: number; bottom: number; left: number };
+  /** Extra tables drawn after the main one, each under its own heading
+   *  (pieza bay-report-pdf-customer-section). The BOLs PDF route passes
+   *  the By customer breakdown the Reports page and the BOLs CSV already
+   *  carried; generateReportPdf used to draw exactly one table, so the
+   *  PDF silently dropped that section. Absent or empty = the previous
+   *  single-table layout, byte for byte in structure. */
+  sections?: ReportPdfSection[];
 }
 
 const MM = 72 / 25.4;
@@ -103,26 +116,30 @@ export async function generateReportPdf(
   const TITLE_SIZE = 18;
   const BODY = 10;
 
-  const colW = (W - LEFT - RIGHT) / headers.length;
-
   const drawPageHeader = (page: ReturnType<typeof doc.addPage>, pageNo: number) => {
     page.drawText(safePdfText(title), { x: LEFT, y: H - 56 - TOP, size: TITLE_SIZE, font: bold, color: BLACK });
     page.drawText(safePdfText(subtitle), { x: LEFT, y: H - 74 - TOP, size: 11, font, color: MUTED });
     return H - 96 - TOP; // y for the table header
   };
 
-  const drawTableHeader = (page: ReturnType<typeof doc.addPage>, y: number) => {
+  const drawTableHeader = (page: ReturnType<typeof doc.addPage>, y: number, hdrs: string[]) => {
+    const colW = (W - LEFT - RIGHT) / hdrs.length;
     page.drawRectangle({ x: LEFT, y: y - ROW_H + 6, width: W - LEFT - RIGHT, height: ROW_H, color: HEADER_BG });
-    headers.forEach((h, i) => {
+    hdrs.forEach((h, i) => {
       page.drawText(safePdfText(h), { x: LEFT + 6 + i * colW, y: y - 8, size: BODY, font: bold, color: BLACK, maxWidth: colW - 10 });
     });
     return y - ROW_H;
   };
 
+  const drawSectionHeading = (page: ReturnType<typeof doc.addPage>, y: number, heading: string) => {
+    page.drawText(safePdfText(heading), { x: LEFT, y: y - 8, size: 13, font: bold, color: BLACK });
+    return y - 26;
+  };
+
   let pageNo = 1;
   let page = doc.addPage([W, H]);
   let y = drawPageHeader(page, pageNo);
-  y = drawTableHeader(page, y);
+  y = drawTableHeader(page, y, headers);
 
   const cell = (text: string, maxWidth: number): string => {
     // Truncate with "..." so long values never overflow their column.
@@ -133,36 +150,58 @@ export async function generateReportPdf(
     return `${t}...`;
   };
 
-  rows.forEach((row, ri) => {
-    if (y < 60 + BOTTOM) {
+  const drawRows = (hdrs: string[], rws: string[][], heading?: string) => {
+    const colW = (W - LEFT - RIGHT) / hdrs.length;
+    rws.forEach((row, ri) => {
+      if (y < 60 + BOTTOM) {
+        pageNo += 1;
+        page = doc.addPage([W, H]);
+        y = drawPageHeader(page, pageNo);
+        if (heading) y = drawSectionHeading(page, y, heading);
+        y = drawTableHeader(page, y, hdrs);
+      }
+      if (ri % 2 === 1) {
+        page.drawRectangle({ x: LEFT, y: y - ROW_H + 6, width: W - LEFT - RIGHT, height: ROW_H, color: ROW_ALT });
+      }
+      row.forEach((v, i) => {
+        page.drawText(cell(String(v ?? ''), colW - 12), {
+          x: LEFT + 6 + i * colW, y: y - 8, size: BODY, font, color: BLACK,
+        });
+      });
+      // Row separator.
+      page.drawLine({
+        start: { x: LEFT, y: y - ROW_H + 6 }, end: { x: W - RIGHT, y: y - ROW_H + 6 },
+        thickness: 0.5, color: GRID,
+      });
+      y -= ROW_H;
+    });
+
+    if (rws.length === 0) {
+      page.drawText('No data in this period.', { x: LEFT, y: y - 8, size: BODY, font, color: MUTED });
+    }
+  };
+
+  drawRows(headers, rows);
+
+  for (const section of opts.sections ?? []) {
+    // Keep the heading with its table: if heading + header + one row do
+    // not fit above the page-break floor, start the section on a new page.
+    if (y < 60 + BOTTOM + 66) {
       pageNo += 1;
       page = doc.addPage([W, H]);
       y = drawPageHeader(page, pageNo);
-      y = drawTableHeader(page, y);
+    } else {
+      y -= 14;
     }
-    if (ri % 2 === 1) {
-      page.drawRectangle({ x: LEFT, y: y - ROW_H + 6, width: W - LEFT - RIGHT, height: ROW_H, color: ROW_ALT });
-    }
-    row.forEach((v, i) => {
-      page.drawText(cell(String(v ?? ''), colW - 12), {
-        x: LEFT + 6 + i * colW, y: y - 8, size: BODY, font, color: BLACK,
-      });
-    });
-    // Row separator.
-    page.drawLine({
-      start: { x: LEFT, y: y - ROW_H + 6 }, end: { x: W - RIGHT, y: y - ROW_H + 6 },
-      thickness: 0.5, color: GRID,
-    });
-    y -= ROW_H;
-  });
-
-  if (rows.length === 0) {
-    page.drawText('No data in this period.', { x: LEFT, y: y - 8, size: BODY, font, color: MUTED });
+    y = drawSectionHeading(page, y, section.heading);
+    y = drawTableHeader(page, y, section.headers);
+    drawRows(section.headers, section.rows, section.heading);
   }
 
   // Footers (brand + row count + page number) once the page count is known.
+  const totalRows = rows.length + (opts.sections ?? []).reduce((s, sec) => s + sec.rows.length, 0);
   doc.getPages().forEach((p, i) => {
-    p.drawText(safePdfText(`${brandName} - ${rows.length} row${rows.length === 1 ? '' : 's'}`), {
+    p.drawText(safePdfText(`${brandName} - ${totalRows} row${totalRows === 1 ? '' : 's'}`), {
       x: LEFT, y: 28, size: 9, font, color: MUTED,
     });
     p.drawText(`Page ${i + 1}`, { x: W - RIGHT - 50, y: 28, size: 9, font, color: MUTED });
