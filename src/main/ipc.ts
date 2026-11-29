@@ -546,10 +546,16 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         name = `logistics-studio-report-bols-${stamp}.pdf`;
       } else if (kind === 'movements') {
         const summary = summarizeMovements(store.getReportMovements(from, to));
+        const moveTotals = summary.reduce((t, r) => ({
+          entries: t.entries + r.entries, entryQty: t.entryQty + r.entryQty,
+          exits: t.exits + r.exits, exitQty: t.exitQty + r.exitQty,
+          moves: t.moves + r.moves, moveQty: t.moveQty + r.moveQty,
+        }), { entries: 0, entryQty: 0, exits: 0, exitQty: 0, moves: 0, moveQty: 0 });
         bytes = await generateReportPdf('Movements summary', `${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)}`,
           ['SKU', 'Item', 'Entries', 'Entry qty', 'Exits', 'Exit qty', 'Moves', 'Move qty'],
           summary.map((r) => [r.sku, r.name, String(r.entries), String(r.entryQty), String(r.exits), String(r.exitQty), String(r.moves), String(r.moveQty)]),
-          settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm });
+          settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm,
+            totalRow: ['TOTAL', '', String(moveTotals.entries), String(moveTotals.entryQty), String(moveTotals.exits), String(moveTotals.exitQty), String(moveTotals.moves), String(moveTotals.moveQty)] });
         name = `logistics-studio-report-movements-${stamp}.pdf`;
       } else if (kind === 'inventory') {
         const inv = store.getReportInventory();
