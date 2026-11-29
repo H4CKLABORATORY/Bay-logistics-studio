@@ -557,7 +557,8 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         bytes = await generateReportPdf('Inventory overview', `As of ${stamp} · ${summary.totalUnits} units, ${summary.distinctSkus} SKUs, ${summary.palletCount} pallets, ${summary.boxCount} boxes`,
           ['SKU', 'Item', 'Total units', 'Locations used'],
           summary.rows.map((r) => [r.sku, r.name, String(r.totalQty), String(r.locationsUsed)]),
-          settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm });
+          settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm,
+            totalRow: ['TOTAL', '', String(summary.totalUnits), String(summary.locationsUsed)] });
         name = `logistics-studio-report-inventory-${stamp}.pdf`;
       } else {
         return fail(`Unknown report "${String(kind)}"`);

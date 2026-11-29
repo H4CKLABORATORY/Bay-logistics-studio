@@ -40,6 +40,16 @@ export interface ReportPdfOptions {
    *  PDF silently dropped that section. Absent or empty = the previous
    *  single-table layout, byte for byte in structure. */
   sections?: ReportPdfSection[];
+  /** Optional bold total row drawn directly under the main table's
+   *  rows (pieza bay-report-inventory-pdf-total). The inventory CSV
+   *  export appends a TOTAL row (total units + distinct locations
+   *  used) after its per-SKU rows, and the Reports page shows both
+   *  numbers as stats — but the inventory PDF drew only the per-SKU
+   *  rows and its subtitle never named locations, so the printed
+   *  report carried neither total. Absent = the previous layout,
+   *  byte for byte in structure; the row is furniture, not data, so
+   *  the footer's row count does not include it. */
+  totalRow?: string[];
 }
 
 const MM = 72 / 25.4;
@@ -182,6 +192,26 @@ export async function generateReportPdf(
   };
 
   drawRows(headers, rows);
+
+  if (opts.totalRow && opts.totalRow.length > 0) {
+    const colW = (W - LEFT - RIGHT) / headers.length;
+    if (y < 60 + BOTTOM) {
+      pageNo += 1;
+      page = doc.addPage([W, H]);
+      y = drawPageHeader(page, pageNo);
+      y = drawTableHeader(page, y, headers);
+    }
+    opts.totalRow.forEach((v, i) => {
+      page.drawText(cell(String(v ?? ''), colW - 12), {
+        x: LEFT + 6 + i * colW, y: y - 8, size: BODY, font: bold, color: BLACK,
+      });
+    });
+    page.drawLine({
+      start: { x: LEFT, y: y - ROW_H + 6 }, end: { x: W - RIGHT, y: y - ROW_H + 6 },
+      thickness: 0.5, color: GRID,
+    });
+    y -= ROW_H;
+  }
 
   for (const section of opts.sections ?? []) {
     // Keep the heading with its table: if heading + header + one row do
