@@ -60,7 +60,7 @@ export default function Reports() {
 
   const exportCsv = async () => {
     try {
-      const res = await api.reportExportCsv(kind, range.from, range.to);
+      const res = await api.reportExportCsv(kind, range.from, range.to, granularity);
       setNotice(res.saved ? `CSV saved to ${res.path}` : 'Export cancelled.');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -69,7 +69,7 @@ export default function Reports() {
 
   const exportPdf = async () => {
     try {
-      const res = await api.reportExportPdf(kind, range.from, range.to);
+      const res = await api.reportExportPdf(kind, range.from, range.to, granularity);
       setNotice(res.saved ? `PDF saved to ${res.path}` : 'Export cancelled.');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

@@ -13,7 +13,7 @@ import { generateBolPdf } from '../shared/pdf';
 import { formatDateForDisplay } from '../shared/dates';
 import { generateReportPdf } from './reportPdf';
 import {
-  displayWeight, groupBolsByCustomer, groupBolsByPeriod, isValidDateRange, rowsToCsv,
+  displayWeight, groupBolsByCustomer, groupBolsByPeriod, isValidDateRange, resolveReportGranularity, rowsToCsv,
   summarizeInventory, summarizeMovements, weightUnitLabel,
 } from '../shared/reports';
 import type { Store } from './db';
@@ -485,7 +485,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
     fs.writeFileSync(res.filePath, bytes);
     return { saved: true as const, path: res.filePath };
   };
-  handle('reports:export-csv', async (_e, kind: string, from: string, to: string) => {
+  handle('reports:export-csv', async (_e, kind: string, from: string, to: string, granularity?: unknown) => {
     const bad = checkRange(from, to);
     if (bad) return fail(bad);
     try {
@@ -495,7 +495,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
       let name: string;
       if (kind === 'bols') {
         const rows = store.getReportBols(from, to);
-        const byPeriod = groupBolsByPeriod(rows, 'day');
+        const byPeriod = groupBolsByPeriod(rows, resolveReportGranularity(granularity));
         const byCustomer = groupBolsByCustomer(rows);
         csv = rowsToCsv(['Period', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
           byPeriod.map((r) => [formatDateForDisplay(r.period, settings.dateFormat), r.bolCount, r.totalItems, r.totalQty, Number(displayWeight(r.totalWeight, settings.units).toFixed(2))]))
@@ -524,7 +524,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
       return fail(sanitizeIpcError(err));
     }
   });
-  handle('reports:export-pdf', async (_e, kind: string, from: string, to: string) => {
+  handle('reports:export-pdf', async (_e, kind: string, from: string, to: string, granularity?: unknown) => {
     const bad = checkRange(from, to);
     if (bad) return fail(bad);
     try {
@@ -534,10 +534,11 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
       let name: string;
       if (kind === 'bols') {
         const rows = store.getReportBols(from, to);
-        const byPeriod = groupBolsByPeriod(rows, 'day');
+        const gran = resolveReportGranularity(granularity);
+        const byPeriod = groupBolsByPeriod(rows, gran);
         const byCustomer = groupBolsByCustomer(rows);
-        bytes = await generateReportPdf('BOLs by day', `${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${rows.length} BOLs`,
-          ['Date', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
+        bytes = await generateReportPdf(gran === 'week' ? 'BOLs by week' : 'BOLs by day', `${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${rows.length} BOLs`,
+          [gran === 'week' ? 'Week starting' : 'Date', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
           byPeriod.map((r) => [formatDateForDisplay(r.period, settings.dateFormat), String(r.bolCount), String(r.totalItems), String(r.totalQty), displayWeight(r.totalWeight, settings.units).toFixed(1)]),
           settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm,
             sections: [{ heading: 'By customer', headers: ['Customer', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],

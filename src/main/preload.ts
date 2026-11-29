@@ -35,8 +35,8 @@ const api = {
   reportBols: (from: string, to: string) => ipcRenderer.invoke('reports:bols', from, to),
   reportMovements: (from: string, to: string) => ipcRenderer.invoke('reports:movements', from, to),
   reportInventory: () => ipcRenderer.invoke('reports:inventory'),
-  reportExportCsv: (kind: string, from: string, to: string) => ipcRenderer.invoke('reports:export-csv', kind, from, to),
-  reportExportPdf: (kind: string, from: string, to: string) => ipcRenderer.invoke('reports:export-pdf', kind, from, to),
+  reportExportCsv: (kind: string, from: string, to: string, granularity?: string) => ipcRenderer.invoke('reports:export-csv', kind, from, to, granularity),
+  reportExportPdf: (kind: string, from: string, to: string, granularity?: string) => ipcRenderer.invoke('reports:export-pdf', kind, from, to, granularity),
   backupRestore: () => ipcRenderer.invoke('backup:restore'),
   // Warehouses + inventory (Phases 4-5)
   warehouseList: () => ipcRenderer.invoke('warehouse:list'),

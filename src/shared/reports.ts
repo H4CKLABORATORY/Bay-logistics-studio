@@ -177,6 +177,20 @@ export function groupBolsByPeriod(rows: ReportBolRow[], granularity: 'day' | 'we
   return [...map.values()].sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0));
 }
 
+export type ReportGranularity = 'day' | 'week';
+
+/** The Reports page's day/week choice, resolved for the export routes
+ *  (pieza bay-report-export-granularity). The page grouped its on-screen
+ *  BOLs table by the chosen granularity, but the CSV/PDF export routes
+ *  never received the choice and always grouped by day, so a weekly
+ *  on-screen report exported as a daily one. Frontier: only the exact
+ *  string 'week' means week; 'day', an unknown value, a non-string or a
+ *  missing argument (older callers) all keep the historical daily
+ *  grouping byte for byte. */
+export function resolveReportGranularity(value: unknown): ReportGranularity {
+  return value === 'week' ? 'week' : 'day';
+}
+
 export function groupBolsByCustomer(rows: ReportBolRow[]): BolsByCustomerEntry[] {
   const map = new Map<string, BolsByCustomerEntry>();
   for (const r of rows) {
