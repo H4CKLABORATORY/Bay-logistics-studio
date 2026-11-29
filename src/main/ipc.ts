@@ -505,8 +505,15 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         name = `logistics-studio-report-bols-${stamp}.csv`;
       } else if (kind === 'movements') {
         const summary = summarizeMovements(store.getReportMovements(from, to));
+        const moveTotals = summary.reduce((t, r) => ({
+          entries: t.entries + r.entries, entryQty: t.entryQty + r.entryQty,
+          exits: t.exits + r.exits, exitQty: t.exitQty + r.exitQty,
+          moves: t.moves + r.moves, moveQty: t.moveQty + r.moveQty,
+        }), { entries: 0, entryQty: 0, exits: 0, exitQty: 0, moves: 0, moveQty: 0 });
         csv = rowsToCsv(['SKU', 'Item', 'Entries', 'Entry qty', 'Exits', 'Exit qty', 'Moves', 'Move qty'],
-          summary.map((r) => [r.sku, r.name, r.entries, r.entryQty, r.exits, r.exitQty, r.moves, r.moveQty]));
+          summary.map((r) => [r.sku, r.name, r.entries, r.entryQty, r.exits, r.exitQty, r.moves, r.moveQty]))
+          + '\r\n'
+          + rowsToCsv(['Total', '', '', '', '', '', '', ''], [['TOTAL', '', moveTotals.entries, moveTotals.entryQty, moveTotals.exits, moveTotals.exitQty, moveTotals.moves, moveTotals.moveQty]]);
         name = `logistics-studio-report-movements-${stamp}.csv`;
       } else if (kind === 'inventory') {
         const inv = store.getReportInventory();
