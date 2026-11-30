@@ -497,8 +497,14 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         const rows = store.getReportBols(from, to);
         const byPeriod = groupBolsByPeriod(rows, resolveReportGranularity(granularity));
         const byCustomer = groupBolsByCustomer(rows);
+        const bolTotals = byPeriod.reduce((t, r) => ({
+          bolCount: t.bolCount + r.bolCount, totalItems: t.totalItems + r.totalItems,
+          totalQty: t.totalQty + r.totalQty, totalWeight: t.totalWeight + r.totalWeight,
+        }), { bolCount: 0, totalItems: 0, totalQty: 0, totalWeight: 0 });
         csv = rowsToCsv(['Period', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
           byPeriod.map((r) => [formatDateForDisplay(r.period, settings.dateFormat), r.bolCount, r.totalItems, r.totalQty, Number(displayWeight(r.totalWeight, settings.units).toFixed(2))]))
+          + '\r\n'
+          + rowsToCsv(['Total', '', '', '', ''], [['TOTAL', bolTotals.bolCount, bolTotals.totalItems, bolTotals.totalQty, Number(displayWeight(bolTotals.totalWeight, settings.units).toFixed(2))]])
           + '\r\n'
           + rowsToCsv(['Customer', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
             byCustomer.map((r) => [r.customer, r.bolCount, r.totalItems, r.totalQty, Number(displayWeight(r.totalWeight, settings.units).toFixed(2))]));
