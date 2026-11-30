@@ -562,7 +562,8 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
           settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm,
             totalRow: ['TOTAL', String(bolTotals.bolCount), String(bolTotals.totalItems), String(bolTotals.totalQty), displayWeight(bolTotals.totalWeight, settings.units).toFixed(1)],
             sections: [{ heading: 'By customer', headers: ['Customer', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
-              rows: byCustomer.map((r) => [r.customer, String(r.bolCount), String(r.totalItems), String(r.totalQty), displayWeight(r.totalWeight, settings.units).toFixed(1)]) }] });
+              rows: byCustomer.map((r) => [r.customer, String(r.bolCount), String(r.totalItems), String(r.totalQty), displayWeight(r.totalWeight, settings.units).toFixed(1)]),
+              totalRow: ['TOTAL', String(bolTotals.bolCount), String(bolTotals.totalItems), String(bolTotals.totalQty), displayWeight(bolTotals.totalWeight, settings.units).toFixed(1)] }] });
         name = `logistics-studio-report-bols-${stamp}.pdf`;
       } else if (kind === 'movements') {
         const summary = summarizeMovements(store.getReportMovements(from, to));

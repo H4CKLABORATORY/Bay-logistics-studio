@@ -27,6 +27,16 @@ export interface ReportPdfSection {
   heading: string;
   headers: string[];
   rows: string[][];
+  /** Optional bold total row drawn directly under this section's
+   *  rows (pieza bay-report-bols-pdf-customer-total). The BOLs PDF's
+   *  By customer section sums to the same totals as its by-period
+   *  table, and its CSV twin already closed the block with a TOTAL
+   *  row — but the section generator had no totalRow slot, so the
+   *  printed section carried no check figure. Absent or empty = the
+   *  previous layout, byte for byte in structure; the row is
+   *  furniture, not data, so the footer's row count does not
+   *  include it. */
+  totalRow?: string[];
 }
 
 export interface ReportPdfOptions {
@@ -226,6 +236,26 @@ export async function generateReportPdf(
     y = drawSectionHeading(page, y, section.heading);
     y = drawTableHeader(page, y, section.headers);
     drawRows(section.headers, section.rows, section.heading);
+    if (section.totalRow && section.totalRow.length > 0) {
+      const colW = (W - LEFT - RIGHT) / section.headers.length;
+      if (y < 60 + BOTTOM) {
+        pageNo += 1;
+        page = doc.addPage([W, H]);
+        y = drawPageHeader(page, pageNo);
+        y = drawSectionHeading(page, y, section.heading);
+        y = drawTableHeader(page, y, section.headers);
+      }
+      section.totalRow.forEach((v, i) => {
+        page.drawText(cell(String(v ?? ''), colW - 12), {
+          x: LEFT + 6 + i * colW, y: y - 8, size: BODY, font: bold, color: BLACK,
+        });
+      });
+      page.drawLine({
+        start: { x: LEFT, y: y - ROW_H + 6 }, end: { x: W - RIGHT, y: y - ROW_H + 6 },
+        thickness: 0.5, color: GRID,
+      });
+      y -= ROW_H;
+    }
   }
 
   // Footers (brand + row count + page number) once the page count is known.
