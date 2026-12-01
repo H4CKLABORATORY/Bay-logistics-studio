@@ -45,7 +45,7 @@ const RAW: ReportInventoryRow[] = [
 /** Compose the inventory subtitle exactly as the ipc route does. */
 function subtitleOf(fmt: unknown) {
   const s = summarizeInventory(RAW, 1, 3);
-  return `As of ${formatDateForDisplay(STAMP, fmt)} · ${s.totalUnits} units, ${s.distinctSkus} SKUs, ${s.palletCount} pallets, ${s.boxCount} boxes`;
+  return `As of ${formatDateForDisplay(STAMP, fmt)} · ${s.totalUnits} units, ${s.distinctSkus} SKUs, ${s.locationsUsed} locations, ${s.palletCount} pallets, ${s.boxCount} boxes`;
 }
 
 /** Pieza bay-report-inventory-pdf-subtitle-dateformat: the inventory
@@ -81,11 +81,11 @@ describe('inventory PDF subtitle date format (bay-report-inventory-pdf-subtitle-
   });
 
   it('the composed subtitle carries the formatted date under MM/DD/YYYY', () => {
-    expect(subtitleOf('MM/DD/YYYY')).toBe('As of 11/30/2026 · 42 units, 2 SKUs, 1 pallets, 3 boxes');
+    expect(subtitleOf('MM/DD/YYYY')).toBe('As of 11/30/2026 · 42 units, 2 SKUs, 3 locations, 1 pallets, 3 boxes');
   });
 
   it('the composed subtitle keeps the ISO stamp under the default format', () => {
-    expect(subtitleOf(DEFAULT_SETTINGS.dateFormat)).toBe('As of 2026-11-30 · 42 units, 2 SKUs, 1 pallets, 3 boxes');
+    expect(subtitleOf(DEFAULT_SETTINGS.dateFormat)).toBe('As of 2026-11-30 · 42 units, 2 SKUs, 3 locations, 1 pallets, 3 boxes');
   });
 
   it('generateReportPdf draws the formatted subtitle date', async () => {
@@ -121,7 +121,7 @@ describe('reports:export-pdf inventory subtitle wiring (bay-report-inventory-pdf
   const inv = block('inventory');
 
   it('the inventory subtitle formats the stamp with the settings format', () => {
-    expect(inv).toContain('As of ${formatDateForDisplay(stamp, settings.dateFormat)} · ${summary.totalUnits} units, ${summary.distinctSkus} SKUs, ${summary.palletCount} pallets, ${summary.boxCount} boxes');
+    expect(inv).toContain('As of ${formatDateForDisplay(stamp, settings.dateFormat)} · ${summary.totalUnits} units, ${summary.distinctSkus} SKUs, ${summary.locationsUsed} locations, ${summary.palletCount} pallets, ${summary.boxCount} boxes');
     expect(inv).not.toContain('As of ${stamp}');
   });
 

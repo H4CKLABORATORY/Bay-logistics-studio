@@ -584,7 +584,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
       } else if (kind === 'inventory') {
         const inv = store.getReportInventory();
         const summary = summarizeInventory(inv.rows, inv.palletCount, inv.boxCount);
-        bytes = await generateReportPdf('Inventory overview', `As of ${formatDateForDisplay(stamp, settings.dateFormat)} · ${summary.totalUnits} units, ${summary.distinctSkus} SKUs, ${summary.palletCount} pallets, ${summary.boxCount} boxes`,
+        bytes = await generateReportPdf('Inventory overview', `As of ${formatDateForDisplay(stamp, settings.dateFormat)} · ${summary.totalUnits} units, ${summary.distinctSkus} SKUs, ${summary.locationsUsed} locations, ${summary.palletCount} pallets, ${summary.boxCount} boxes`,
           ['SKU', 'Item', 'Total units', 'Locations used'],
           summary.rows.map((r) => [r.sku, r.name, String(r.totalQty), String(r.locationsUsed)]),
           settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm,
