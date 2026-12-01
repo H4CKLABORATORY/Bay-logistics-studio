@@ -109,7 +109,7 @@ describe('reports:export-pdf BOLs subtitle wiring (bay-report-bols-pdf-subtitle)
   const bols = block('bols');
 
   it('the BOLs subtitle appends quantity and weight after the BOL count', () => {
-    expect(bols).toContain('\u00b7 ${rows.length} BOLs, ${bolTotals.totalQty} units, ${displayWeight(bolTotals.totalWeight, settings.units).toFixed(1)} ${weightUnitLabel(settings.units)}');
+    expect(bols).toContain('\u00b7 ${rows.length} BOLs, ${bolTotals.totalItems} items, ${bolTotals.totalQty} units, ${displayWeight(bolTotals.totalWeight, settings.units).toFixed(1)} ${weightUnitLabel(settings.units)}');
     expect(bols).toContain('${formatDateForDisplay(from, settings.dateFormat)}');
     expect(bols).toContain('${formatDateForDisplay(to, settings.dateFormat)}');
   });

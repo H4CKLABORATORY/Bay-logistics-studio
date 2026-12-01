@@ -130,7 +130,7 @@ describe('reports:export-pdf inventory subtitle wiring (bay-report-inventory-pdf
   });
 
   it('the bols sister subtitle stays intact', () => {
-    expect(block('bols')).toContain('${rows.length} BOLs, ${bolTotals.totalQty} units');
+    expect(block('bols')).toContain('${rows.length} BOLs, ${bolTotals.totalItems} items, ${bolTotals.totalQty} units');
   });
 
   it('the movements sister subtitle stays intact', () => {

@@ -60,7 +60,7 @@ describe('report period dates (bay-report-dateformat-consumer)', () => {
     expect(ipc).toContain('[formatDateForDisplay(r.period, settings.dateFormat), r.bolCount');
     expect(ipc).toContain('[formatDateForDisplay(r.period, settings.dateFormat), String(r.bolCount)');
     // PDF subtitles: bols and movements ranges.
-    expect(ipc).toContain('${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${rows.length} BOLs, ${bolTotals.totalQty} units,');
+    expect(ipc).toContain('${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${rows.length} BOLs, ${bolTotals.totalItems} items, ${bolTotals.totalQty} units,');
     expect(ipc).toContain("'Movements summary', `${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${moveTotals.entries} entries,");
   });
 });

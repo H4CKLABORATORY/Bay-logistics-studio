@@ -559,7 +559,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
           bolCount: t.bolCount + r.bolCount, totalItems: t.totalItems + r.totalItems,
           totalQty: t.totalQty + r.totalQty, totalWeight: t.totalWeight + r.totalWeight,
         }), { bolCount: 0, totalItems: 0, totalQty: 0, totalWeight: 0 });
-        bytes = await generateReportPdf(gran === 'week' ? 'BOLs by week' : 'BOLs by day', `${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${rows.length} BOLs, ${bolTotals.totalQty} units, ${displayWeight(bolTotals.totalWeight, settings.units).toFixed(1)} ${weightUnitLabel(settings.units)}`,
+        bytes = await generateReportPdf(gran === 'week' ? 'BOLs by week' : 'BOLs by day', `${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${rows.length} BOLs, ${bolTotals.totalItems} items, ${bolTotals.totalQty} units, ${displayWeight(bolTotals.totalWeight, settings.units).toFixed(1)} ${weightUnitLabel(settings.units)}`,
           [gran === 'week' ? 'Week starting' : 'Date', 'BOLs', 'Items', 'Total qty', `Total weight (${weightUnitLabel(settings.units)})`],
           byPeriod.map((r) => [formatDateForDisplay(r.period, settings.dateFormat), String(r.bolCount), String(r.totalItems), String(r.totalQty), displayWeight(r.totalWeight, settings.units).toFixed(1)]),
           settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm,
