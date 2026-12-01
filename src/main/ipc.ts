@@ -184,6 +184,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         companyPhone: settings.company.phone,
         companyEmail: settings.company.email ?? '',
         companyWebsite: settings.company.website ?? '',
+        dateFormat: settings.dateFormat,
         storedTemplates: store.listTemplates(),
       });
       const win = getWindow();
@@ -214,6 +215,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         companyPhone: settings.company.phone,
         companyEmail: settings.company.email ?? '',
         companyWebsite: settings.company.website ?? '',
+        dateFormat: settings.dateFormat,
         storedTemplates: store.listTemplates(),
       });
       return ok(Buffer.from(bytes).toString('base64'));
@@ -239,6 +241,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
         companyPhone: settings.company.phone,
         companyEmail: settings.company.email ?? '',
         companyWebsite: settings.company.website ?? '',
+        dateFormat: settings.dateFormat,
         storedTemplates: store.listTemplates(),
       });
       const tmpPath = path.join(require('os').tmpdir(), `${bol.bolNumber}.pdf`);

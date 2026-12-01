@@ -22,6 +22,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import type { BolDocument, PrintSettings } from './types';
 import { resolveTemplate } from './templates';
+import { formatDateForDisplay } from './dates';
 
 export interface PdfOptions {
   paperSize?: 'Letter' | 'A4';
@@ -33,6 +34,11 @@ export interface PdfOptions {
   companyPhone?: string;
   companyEmail?: string;
   companyWebsite?: string;
+  /** Display date format from settings (pieza bay-bol-pdf-dateformat-consumer):
+   *  when the main process passes it, the BOL's two date-only fields
+   *  (header DATE and receiver DATE) render through
+   *  formatDateForDisplay; absent, they render raw ISO as before. */
+  dateFormat?: string;
   /** Stored templates-table rows (pieza bay-template-stored-consumer):
    *  when the main process passes them, the document's template is
    *  resolved over its stored row; absent, the base template applies. */
@@ -168,6 +174,18 @@ export async function generateBolPdf(
   // contact lines; an absent or blank email adds no line.
   const companyEmail = (opts.companyEmail ?? '').trim();
   const companyWebsite = (opts.companyWebsite ?? '').trim();
+  // BOL dates (pieza bay-bol-pdf-dateformat-consumer): the header
+  // DATE and the receiver DATE were the last dates in the program
+  // drawn raw ISO — BolList, Dashboard and every report export
+  // already pass theirs through formatDateForDisplay with the
+  // settings format. Frontier of that helper: the default
+  // 'YYYY-MM-DD', an unknown format, or a non-calendar value
+  // returns the input byte for byte, so output only changes when
+  // the user actually picked another format.
+  const displayDate = formatDateForDisplay(doc.date, opts.dateFormat);
+  const displayReceiverDate = doc.receiverDate
+    ? formatDateForDisplay(doc.receiverDate, opts.dateFormat)
+    : doc.receiverDate;
   // SHIP FROM: the BOL's own value when given, else the company block.
   const shipFromLines: string[] = doc.shipFrom && doc.shipFrom.trim()
     ? wrapText(doc.shipFrom, font, 9, 250)
@@ -237,7 +255,7 @@ export async function generateBolPdf(
     text('DATE', 280, 678, 8, bold);
     text('JOB #', 410, 678, 8, bold);
     text(doc.bolNumber, 133, 678, 10, bold);
-    text(doc.date, 316, 678, 10);
+    text(displayDate, 316, 678, 10);
     text(doc.jobNumber, 455, 678, 10);
     hline(133, 265, 676, MID_GREY, 0.7);
     hline(316, 390, 676, MID_GREY, 0.7);
@@ -361,7 +379,7 @@ export async function generateBolPdf(
       text('RECEIVER PRINTED NAME', 48, 78, 8, bold, MID_GREY);
       text('DATE', 340, 78, 8, bold, MID_GREY);
       if (doc.receiverName) text(doc.receiverName, 48, 95, 10);
-      if (doc.receiverDate) text(doc.receiverDate, 340, 95, 10);
+      if (displayReceiverDate) text(displayReceiverDate, 340, 95, 10);
       hline(48, 266, 55, MAROON, 0.7);
       text('DRIVER SIGNATURE', 48, 42, 8, bold, MAROON);
       if (doc.driverSignature) text(doc.driverSignature, 48, 59, 10);
