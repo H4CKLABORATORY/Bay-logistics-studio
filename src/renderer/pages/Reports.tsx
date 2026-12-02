@@ -136,6 +136,7 @@ export default function Reports() {
               <tbody>{byCustomer.map((r) => (
                 <tr key={r.customer}><td>{r.customer}</td><td>{r.bolCount}</td><td>{r.totalItems}</td><td>{r.totalQty}</td><td>{displayWeight(r.totalWeight, settings?.units).toFixed(1)}</td></tr>
               ))}</tbody>
+              <tfoot><tr><td><strong>TOTAL</strong></td><td><strong>{byCustomer.reduce((s, r) => s + r.bolCount, 0)}</strong></td><td><strong>{byCustomer.reduce((s, r) => s + r.totalItems, 0)}</strong></td><td><strong>{byCustomer.reduce((s, r) => s + r.totalQty, 0)}</strong></td><td><strong>{displayWeight(byCustomer.reduce((s, r) => s + r.totalWeight, 0), settings?.units).toFixed(1)}</strong></td></tr></tfoot>
             </table>
           )}
         </>
