@@ -138,6 +138,6 @@ describe('reports:export-pdf inventory subtitle wiring (bay-report-inventory-pdf
   });
 
   it('the movements sister subtitle stays intact', () => {
-    expect(block('movements')).toContain('${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${moveTotals.entries} entries');
+    expect(block('movements')).toContain('${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${summary.length} SKUs, ${moveTotals.entries} entries');
   });
 });

@@ -575,7 +575,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
           exits: t.exits + r.exits, exitQty: t.exitQty + r.exitQty,
           moves: t.moves + r.moves, moveQty: t.moveQty + r.moveQty,
         }), { entries: 0, entryQty: 0, exits: 0, exitQty: 0, moves: 0, moveQty: 0 });
-        bytes = await generateReportPdf('Movements summary', `${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${moveTotals.entries} entries, ${moveTotals.exits} exits, ${moveTotals.moves} moves, ${moveTotals.entryQty + moveTotals.exitQty + moveTotals.moveQty} units moved`,
+        bytes = await generateReportPdf('Movements summary', `${formatDateForDisplay(from, settings.dateFormat)} → ${formatDateForDisplay(to, settings.dateFormat)} · ${summary.length} SKUs, ${moveTotals.entries} entries, ${moveTotals.exits} exits, ${moveTotals.moves} moves, ${moveTotals.entryQty + moveTotals.exitQty + moveTotals.moveQty} units moved`,
           ['SKU', 'Item', 'Entries', 'Entry qty', 'Exits', 'Exit qty', 'Moves', 'Move qty'],
           summary.map((r) => [r.sku, r.name, String(r.entries), String(r.entryQty), String(r.exits), String(r.exitQty), String(r.moves), String(r.moveQty)]),
           settings.brandName, { paperSize: settings.print.paperSize, orientation: settings.print.orientation, marginsMm: settings.print.marginsMm,
