@@ -26,6 +26,8 @@ export default function Dashboard({ go }: { go: (v: View) => void }) {
   const reminder = settings ? backupReminder(settings.backups) : null;
   const recent = bols.slice(0, 8);
   const maxWeek = stats ? Math.max(1, ...stats.weekly.map((w) => w.count)) : 1;
+  const weekLabel = (label: string) => formatDateForDisplay(label, settings?.dateFormat);
+  const weekShort = (label: string) => { const f = weekLabel(label); return f.includes('/') ? f.slice(0, 5) : f.slice(5); };
 
   return (
     <div>
@@ -59,14 +61,14 @@ export default function Dashboard({ go }: { go: (v: View) => void }) {
             <div className="card">
               <div className="bars">
                 {stats.weekly.map((w) => (
-                  <div className="bar-col" key={w.week} title={`${w.label}: ${w.count} BOL${w.count === 1 ? '' : 's'}`}>
+                  <div className="bar-col" key={w.week} title={`${weekLabel(w.label)}: ${w.count} BOL${w.count === 1 ? '' : 's'}`}>
                     <div className="bar-value">{w.count}</div>
                     <div className="bar-track"><div className="bar-fill" style={{ height: `${Math.max(w.count === 0 ? 0 : 8, (w.count / maxWeek) * 100)}%` }} /></div>
-                    <div className="bar-label">{w.label.slice(5)}</div>
+                    <div className="bar-label">{weekShort(w.label)}</div>
                   </div>
                 ))}
               </div>
-              <p className="muted">Week starting {stats.weekly[0]?.label} → {stats.weekly[stats.weekly.length - 1]?.label}.</p>
+              <p className="muted">Week starting {weekLabel(stats.weekly[0]?.label ?? '')} → {weekLabel(stats.weekly[stats.weekly.length - 1]?.label ?? '')}.</p>
             </div>
           )}
 
