@@ -136,7 +136,7 @@ describe('reports:export-pdf BOLs subtitle items wiring (bay-report-bols-pdf-sub
   it('the bols CSV export stays intact, Items column and TOTAL rows included', () => {
     const csvRoute = ipc.slice(ipc.indexOf('reports:export-csv'), ipc.indexOf('reports:export-pdf'));
     const csvBols = csvRoute.split("kind === 'bols'")[1].split("kind === 'movements'")[0];
-    expect(csvBols).toContain("rowsToCsv(['Period', 'BOLs', 'Items', 'Total qty'");
+    expect(csvBols).toContain("rowsToCsv([resolveReportGranularity(granularity) === 'week' ? 'Week starting' : 'Date', 'BOLs', 'Items', 'Total qty'");
     expect(csvBols).toContain("['TOTAL', bolTotals.bolCount, bolTotals.totalItems, bolTotals.totalQty,");
     expect(csvBols).not.toContain('items,');
   });
