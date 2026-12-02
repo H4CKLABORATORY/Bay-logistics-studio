@@ -126,6 +126,7 @@ export default function Reports() {
               <tbody>{byPeriod.map((r) => (
                 <tr key={r.period}><td>{formatDateForDisplay(r.period, settings?.dateFormat)}</td><td>{r.bolCount}</td><td>{r.totalItems}</td><td>{r.totalQty}</td><td>{displayWeight(r.totalWeight, settings?.units).toFixed(1)}</td></tr>
               ))}</tbody>
+              <tfoot><tr><td><strong>TOTAL</strong></td><td><strong>{byPeriod.reduce((s, r) => s + r.bolCount, 0)}</strong></td><td><strong>{byPeriod.reduce((s, r) => s + r.totalItems, 0)}</strong></td><td><strong>{byPeriod.reduce((s, r) => s + r.totalQty, 0)}</strong></td><td><strong>{displayWeight(byPeriod.reduce((s, r) => s + r.totalWeight, 0), settings?.units).toFixed(1)}</strong></td></tr></tfoot>
             </table>
           )}
           <h2>By customer</h2>
