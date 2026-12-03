@@ -956,3 +956,35 @@ export function validateWarehouseTextRecord(rec: Record<string, unknown>): strin
   }
   return errors;
 }
+
+/** One inv_locations row of a backup: its one TEXT content column
+ *  not already type-checked (zone), checked by the restore gate
+ *  (bay-restore-location-zone-text). The restore loop checks the
+ *  code with validateLocationCode (which type-checks the code
+ *  itself) and then compares the parsed code against the row's
+ *  zone only through String(row.zone ?? '').toUpperCase(), so the
+ *  zone's own shape was never checked: measured against the real
+ *  Store, a zone given as the ARRAY ['A'] restored with NO
+ *  rejection (the String(...) coercion made it read back as 'A')
+ *  and a LOWERCASE zone 'a' restored verbatim and read back as
+ *  'a', while a numeric or boolean zone was rejected only by the
+ *  code-mismatch message, which blames the code. The house writes
+ *  exactly one zone shape: buildLocationCode trims and uppercases
+ *  it and the seed writes 'A', so no backup the house produces can
+ *  carry another shape. Absent / null zone stays valid for THIS
+ *  gate: the restore insert binds only present columns, and a
+ *  missing or null zone is already rejected by the code-mismatch
+ *  check in the same loop. A blank zone likewise stays to that
+ *  same check. created_at is a house timestamp and stays out, as
+ *  in the sister gates. */
+export function validateLocationTextRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (rec.zone !== undefined && rec.zone !== null) {
+    if (typeof rec.zone !== 'string') {
+      errors.push('Location zone must be text.');
+    } else if (rec.zone.trim() !== '' && rec.zone !== rec.zone.trim().toUpperCase()) {
+      errors.push('Location zone must be uppercase text.');
+    }
+  }
+  return errors;
+}
