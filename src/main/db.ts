@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateCatalogTextRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateLocationCapacity, validateLocationCode, validateLocationTextRecord, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims, validateWarehouseTextRecord } from '../shared/validation';
+import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateCatalogTextRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateLocationCapacity, validateLocationCode, validateLocationCodeRecord, validateLocationTextRecord, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims, validateWarehouseTextRecord } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -1535,7 +1535,7 @@ export class Store {
       : null;
     for (const row of invRows('inv_locations')) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-      const locErrors: string[] = [...validateLocationCode(row.code), ...validateLocationTextRecord(row)];
+      const locErrors: string[] = [...validateLocationCode(row.code), ...validateLocationCodeRecord(row), ...validateLocationTextRecord(row)];
       if (!Number.isInteger(row.warehouse_id) || (row.warehouse_id as number) <= 0) {
         locErrors.push('A valid warehouse is required.');
       }

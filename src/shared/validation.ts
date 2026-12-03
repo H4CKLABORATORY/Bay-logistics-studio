@@ -988,3 +988,34 @@ export function validateLocationTextRecord(rec: Record<string, unknown>): string
   }
   return errors;
 }
+
+/** One inv_locations row of a backup: the exact FORM of its
+ *  code, checked by the restore gate
+ *  (bay-restore-location-code-case). The restore loop checks
+ *  the code with validateLocationCode, but that validator
+ *  trims and uppercases BEFORE testing the format
+ *  (code.trim().toUpperCase()), and parseLocationCode does
+ *  the same, so the code's own exact shape was never checked:
+ *  measured against the real Store, a LOWERCASE code
+ *  'a-01-01-01' restored with NO rejection and read back
+ *  verbatim as 'a-01-01-01', and a code padded with spaces
+ *  ' A-01-01-01 ' restored with NO rejection and read back
+ *  verbatim with its spaces. The house writes exactly one
+ *  code shape: buildLocationCode builds it trimmed and
+ *  uppercased and the seed writes 'A-01-01-01', so no backup
+ *  the house produces can carry another shape — and the code
+ *  is the table's UNIQUE key and the lookup key of
+ *  getLocationByCode, so a lowercase or padded copy is a
+ *  different key that the house's own lookups never find.
+ *  A non-text / absent / null / blank code stays valid for
+ *  THIS gate: validateLocationCode in the same loop already
+ *  rejects those with its own message. created_at is a
+ *  house timestamp and stays out, as in the sister gates. */
+export function validateLocationCodeRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (typeof rec.code === 'string' && rec.code.trim() !== ''
+    && rec.code !== rec.code.trim().toUpperCase()) {
+    errors.push('Location code must be uppercase text.');
+  }
+  return errors;
+}
