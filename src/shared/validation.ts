@@ -699,6 +699,104 @@ export function validateInvItemRecord(rec: Record<string, unknown>): string[] {
   return errors;
 }
 
+/** One bol_documents row of a backup: its sixteen TEXT
+ *  content columns (bol_number / date / job_number / ship_from /
+ *  delivery_address / request_by / truck_trailer / bill_to /
+ *  requested_delivery / delivery_notes / found_by / checked_by /
+ *  loaded_by / receiver_name / receiver_date / driver_signature),
+ *  checked by the restore gate (bay-restore-bol-text-fields).
+ *  The restore loop maps each document row into validateBol
+ *  with String(row.xxx ?? '') for the fields it maps, so a
+ *  NUMBER is converted to text BEFORE validation and passes
+ *  (a ship_from of 42 validates as '42'); job_number /
+ *  truck_trailer / bill_to / requested_delivery /
+ *  delivery_notes / found_by / checked_by / loaded_by /
+ *  driver_signature are mapped by NOBODY and were covered
+ *  only by the column whitelist, the restore insert binding
+ *  their values verbatim. The normal route only ever writes
+ *  text here: createBol inserts the document values (text)
+ *  as they are. Measured against the real Store: a real BOL
+ *  (bol_number 'BOL-00091', job_number 'JOB-77', ship_from
+ *  'Warehouse A', truck_trailer 'TRK-9', bill_to 'Acme
+ *  Billing', delivery_notes 'dock door 4', found_by 'fred',
+ *  checked_by 'carol', loaded_by 'larry', receiver_name
+ *  'Rita', driver_signature 'rita-sig') whose dump was
+ *  mutated to bol_number 12345, ship_from 42, job_number 77,
+ *  truck_trailer 9, bill_to 4242, delivery_notes 7.5,
+ *  found_by 11, checked_by 12, loaded_by 13, receiver_name
+ *  55, driver_signature 99 restored WITHOUT rejection and
+ *  read back as bolNumber '12345.0', shipFrom '42.0',
+ *  jobNumber '77.0', truckTrailer '9.0', billTo '4242.0',
+ *  deliveryNotes '7.5', foundBy '11.0', checkedBy '12.0',
+ *  loadedBy '13.0', receiverName '55.0', driverSignature
+ *  '99.0' — SQLite TEXT affinity converts a number bound as
+ *  REAL to its decimal form, so a crafted or corrupt backup
+ *  silently degrades even the BOL number itself (no longer
+ *  the searchable one: searchBols / getBolByNumber look up
+ *  by bol_number). Absent / null text fields stay valid: the
+ *  restore insert binds only present columns, so they fall
+ *  to the schema default (''), and for the required fields a
+ *  null is already rejected by validateBol via the String(??
+ *  '') mapping in the same loop. The template is NOT covered
+ *  here — validateBol already requires it to be one of the
+ *  BASE_TEMPLATES keys, so a non-text template is already
+ *  rejected — and customer_id / project_id are integers
+ *  already covered by validateOptionalPositiveId via
+ *  validateBol; created_at / updated_at are house timestamps
+ *  and stay out, as in the history gates. */
+export function validateBolDocumentRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (rec.bol_number !== undefined && rec.bol_number !== null && typeof rec.bol_number !== 'string') {
+    errors.push('BOL number must be text.');
+  }
+  if (rec.date !== undefined && rec.date !== null && typeof rec.date !== 'string') {
+    errors.push('BOL date must be text.');
+  }
+  if (rec.job_number !== undefined && rec.job_number !== null && typeof rec.job_number !== 'string') {
+    errors.push('BOL job number must be text.');
+  }
+  if (rec.ship_from !== undefined && rec.ship_from !== null && typeof rec.ship_from !== 'string') {
+    errors.push('BOL ship from must be text.');
+  }
+  if (rec.delivery_address !== undefined && rec.delivery_address !== null && typeof rec.delivery_address !== 'string') {
+    errors.push('BOL delivery address must be text.');
+  }
+  if (rec.request_by !== undefined && rec.request_by !== null && typeof rec.request_by !== 'string') {
+    errors.push('BOL request by must be text.');
+  }
+  if (rec.truck_trailer !== undefined && rec.truck_trailer !== null && typeof rec.truck_trailer !== 'string') {
+    errors.push('BOL truck/trailer must be text.');
+  }
+  if (rec.bill_to !== undefined && rec.bill_to !== null && typeof rec.bill_to !== 'string') {
+    errors.push('BOL bill to must be text.');
+  }
+  if (rec.requested_delivery !== undefined && rec.requested_delivery !== null && typeof rec.requested_delivery !== 'string') {
+    errors.push('BOL requested delivery must be text.');
+  }
+  if (rec.delivery_notes !== undefined && rec.delivery_notes !== null && typeof rec.delivery_notes !== 'string') {
+    errors.push('BOL delivery notes must be text.');
+  }
+  if (rec.found_by !== undefined && rec.found_by !== null && typeof rec.found_by !== 'string') {
+    errors.push('BOL found by must be text.');
+  }
+  if (rec.checked_by !== undefined && rec.checked_by !== null && typeof rec.checked_by !== 'string') {
+    errors.push('BOL checked by must be text.');
+  }
+  if (rec.loaded_by !== undefined && rec.loaded_by !== null && typeof rec.loaded_by !== 'string') {
+    errors.push('BOL loaded by must be text.');
+  }
+  if (rec.receiver_name !== undefined && rec.receiver_name !== null && typeof rec.receiver_name !== 'string') {
+    errors.push('BOL receiver name must be text.');
+  }
+  if (rec.receiver_date !== undefined && rec.receiver_date !== null && typeof rec.receiver_date !== 'string') {
+    errors.push('BOL receiver date must be text.');
+  }
+  if (rec.driver_signature !== undefined && rec.driver_signature !== null && typeof rec.driver_signature !== 'string') {
+    errors.push('BOL driver signature must be text.');
+  }
+  return errors;
+}
+
 /** One bol_items row of a backup, checked by the restore gate
  *  (bay-restore-bol-items-validation). The BOL content gate above
  *  maps each document's items into validateBol, but that mapping
