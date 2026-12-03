@@ -81,8 +81,8 @@ describe('by-period footer sums (bay-reports-onscreen-bols-total-row)', () => {
 
 describe('on-screen by-period TOTAL footer (source checks)', () => {
   it('each footer form is present exactly once in Reports.tsx', () => {
-    expect(count(rep, '<tfoot>')).toBe(2);
-    expect(count(rep, '<strong>TOTAL</strong>')).toBe(2);
+    expect(count(rep, '<tfoot>')).toBe(3);
+    expect(count(rep, '<strong>TOTAL</strong>')).toBe(3);
     expect(count(rep, 'byPeriod.reduce((s, r) => s + r.bolCount, 0)')).toBe(1);
     expect(count(rep, 'byPeriod.reduce((s, r) => s + r.totalItems, 0)')).toBe(1);
   });

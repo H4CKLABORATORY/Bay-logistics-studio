@@ -85,11 +85,11 @@ describe('by-customer footer sums (bay-reports-onscreen-customer-total-row)', ()
 });
 
 describe('on-screen by-customer TOTAL footer (source checks)', () => {
-  it('each footer form is present exactly once and the file now holds two footers', () => {
+  it('each footer form is present exactly once and the file now holds three footers', () => {
     expect(count(rep, 'byCustomer.reduce((s, r) => s + r.bolCount, 0)')).toBe(1);
     expect(count(rep, 'byCustomer.reduce((s, r) => s + r.totalItems, 0)')).toBe(1);
-    expect(count(rep, '<tfoot>')).toBe(2);
-    expect(count(rep, '<strong>TOTAL</strong>')).toBe(2);
+    expect(count(rep, '<tfoot>')).toBe(3);
+    expect(count(rep, '<strong>TOTAL</strong>')).toBe(3);
   });
 
   it('the second footer sits after the By customer heading and its body, and the by-period footer stays intact', () => {

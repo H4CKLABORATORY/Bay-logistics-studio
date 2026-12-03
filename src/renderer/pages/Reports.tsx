@@ -155,6 +155,7 @@ export default function Reports() {
               <tbody>{moveSummary.map((r) => (
                 <tr key={r.sku}><td>{r.sku}</td><td>{r.name}</td><td>{r.entries}</td><td>{r.entryQty}</td><td>{r.exits}</td><td>{r.exitQty}</td><td>{r.moves}</td><td>{r.moveQty}</td></tr>
               ))}</tbody>
+              <tfoot><tr><td><strong>TOTAL</strong></td><td></td><td><strong>{moveSummary.reduce((s, r) => s + r.entries, 0)}</strong></td><td><strong>{moveSummary.reduce((s, r) => s + r.entryQty, 0)}</strong></td><td><strong>{moveSummary.reduce((s, r) => s + r.exits, 0)}</strong></td><td><strong>{moveSummary.reduce((s, r) => s + r.exitQty, 0)}</strong></td><td><strong>{moveSummary.reduce((s, r) => s + r.moves, 0)}</strong></td><td><strong>{moveSummary.reduce((s, r) => s + r.moveQty, 0)}</strong></td></tr></tfoot>
             </table>
           )}
         </>
