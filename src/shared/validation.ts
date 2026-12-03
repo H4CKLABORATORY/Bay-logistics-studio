@@ -649,6 +649,56 @@ export function validateMovementRecord(rec: Record<string, unknown>): string[] {
   return errors;
 }
 
+/** One inv_items row of a backup: its six TEXT columns
+ *  (name / description / unit / weight / customer / project),
+ *  checked by the restore gate (bay-restore-item-text-fields).
+ *  The restore loop maps each item row only into
+ *  validateInvItem ({sku, name, weight}), and that validator
+ *  checks the name only as non-empty via String(it.name).trim()
+ *  and the weight only as shape via isValidWeight(String(
+ *  it.weight)), so a NUMBER passes both; description / unit /
+ *  customer / project are mapped by NOBODY and were covered
+ *  only by the column whitelist. The normal route only ever
+ *  writes text here: createInvItem inserts the form values
+ *  (text) as they are. Measured against the real Store: a
+ *  real item (name 'Probe Item', description 'fragile', unit
+ *  'box', weight '10 lb', customer 'Acme', project 'Alpha')
+ *  whose dump was mutated to name 42, description 7.5, unit
+ *  3, weight 9912, customer 55, project 9 restored WITHOUT
+ *  rejection and read back as name '42.0', description
+ *  '7.5', unit '3.0', weight '9912.0', customer '55.0',
+ *  project '9.0' — SQLite TEXT affinity converts a number
+ *  bound as REAL to its decimal form, so a crafted or corrupt
+ *  backup silently degrades all six fields (the restored
+ *  weight '9912.0' is not even the recorded weight). Absent /
+ *  null text fields stay valid: the restore insert binds
+ *  only present columns, so they fall to the schema default
+ *  (''). The SKU is already covered by validateSku via
+ *  validateInvItem in the same loop — this gate covers only
+ *  the six text fields. */
+export function validateInvItemRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (rec.name !== undefined && rec.name !== null && typeof rec.name !== 'string') {
+    errors.push('Item name must be text.');
+  }
+  if (rec.description !== undefined && rec.description !== null && typeof rec.description !== 'string') {
+    errors.push('Item description must be text.');
+  }
+  if (rec.unit !== undefined && rec.unit !== null && typeof rec.unit !== 'string') {
+    errors.push('Item unit must be text.');
+  }
+  if (rec.weight !== undefined && rec.weight !== null && typeof rec.weight !== 'string') {
+    errors.push('Item weight must be text.');
+  }
+  if (rec.customer !== undefined && rec.customer !== null && typeof rec.customer !== 'string') {
+    errors.push('Item customer must be text.');
+  }
+  if (rec.project !== undefined && rec.project !== null && typeof rec.project !== 'string') {
+    errors.push('Item project must be text.');
+  }
+  return errors;
+}
+
 /** One bol_items row of a backup, checked by the restore gate
  *  (bay-restore-bol-items-validation). The BOL content gate above
  *  maps each document's items into validateBol, but that mapping
