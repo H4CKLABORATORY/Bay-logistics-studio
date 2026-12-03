@@ -427,6 +427,53 @@ export function validateAppSettings(settings: unknown): string[] {
  *  non-empty list of {key, label, required} fields with unique keys
  *  (the TemplateField interface in shared/templates), and each of the
  *  three flags is exactly 0 or 1. */
+/** One catalog row of a backup: its TEXT content columns,
+ *  checked by the restore gate (bay-restore-catalog-text-fields).
+ *  The restore loop maps each catalog row only into
+ *  validateCatalogRecord, and that validator reads its fields
+ *  through String(...) (the required name/label, email, phone,
+ *  ZIP, state, the catalog weights and the materials SKU), so a
+ *  NUMBER is converted to text BEFORE validation and passes (a
+ *  name of 42 validates as '42'); the remaining text columns
+ *  (contact / address / company / description / city / notes /
+ *  unit / model) are mapped by NOBODY and were covered only by
+ *  the column whitelist. The normal route only ever writes text
+ *  here: createCatalog inserts the form values (text) as they
+ *  are. Measured against the real Store: a real customer (name
+ *  'Probe Customer', contact 'Jane', address '1 Main St') whose
+ *  dump was mutated to name 42, contact 7.5, address 99 restored
+ *  WITHOUT rejection and read back as name '42.0', contact '7.5',
+ *  address '99.0' — SQLite TEXT affinity converts a number bound
+ *  as REAL to its decimal form, so a crafted or corrupt backup
+ *  silently degrades every catalog text field. Absent / null
+ *  text fields stay valid for THIS gate: the restore insert
+ *  binds only present columns, so they fall to the schema
+ *  defaults (''), and a missing required name is already
+ *  rejected by validateCatalogRecord in the same loop. A
+ *  project's customer_id is NOT covered here — it is an integer
+ *  foreign key already covered by validateCatalogRecord;
+ *  created_at is a house timestamp and stays out, as in the
+ *  sister gates. */
+export function validateCatalogTextRecord(kind: string, rec: Record<string, unknown>): string[] {
+  const TEXT_FIELDS: Record<string, string[]> = {
+    companies: ['name', 'address', 'phone', 'email'],
+    customers: ['name', 'contact', 'phone', 'email', 'address'],
+    projects: ['name', 'description'],
+    addresses: ['label', 'address', 'city', 'state', 'zip', 'notes'],
+    requesters: ['name', 'company', 'phone', 'email'],
+    carriers: ['name', 'contact', 'phone', 'email'],
+    items: ['model', 'description', 'default_weight'],
+    materials: ['name', 'sku', 'unit', 'weight'],
+  };
+  const errors: string[] = [];
+  for (const field of TEXT_FIELDS[kind] ?? []) {
+    if (rec[field] !== undefined && rec[field] !== null && typeof rec[field] !== 'string') {
+      errors.push(`${kind}: ${field} must be text.`);
+    }
+  }
+  return errors;
+}
+
 export function validateTemplateRecord(rec: Record<string, unknown>): string[] {
   const errors: string[] = [];
   if (typeof rec.key !== 'string' || !BASE_TEMPLATES.some((t) => t.key === rec.key)) {
