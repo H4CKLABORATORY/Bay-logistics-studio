@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateCatalogRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateLocationCapacity, validateLocationCode, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
+import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateLocationCapacity, validateLocationCode, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -1398,7 +1398,7 @@ export class Store {
     );
     for (const row of dump.bol_items as Record<string, unknown>[]) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-      const itemErrors = validateBolItemRecord(row);
+      const itemErrors = [...validateBolItemRecord(row), ...validateBolItemTextRecord(row)];
       if (!itemErrors.length && !bolDocIds.has(row.bol_id)) {
         itemErrors.push('BOL item bol id must match a BOL document in the backup.');
       }

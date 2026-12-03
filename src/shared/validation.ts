@@ -797,6 +797,46 @@ export function validateBolDocumentRecord(rec: Record<string, unknown>): string[
   return errors;
 }
 
+/** One bol_items row of a backup: its three TEXT content
+ *  columns (model_description / rr_number / weight), checked by
+ *  the restore gate (bay-restore-bol-item-text-fields). The
+ *  restore loop maps each item row into validateBol through its
+ *  document, with String(it.model_description ?? '') /
+ *  String(it.rr_number ?? '') / String(it.weight ?? '') for the
+ *  fields it maps, so a NUMBER is converted to text BEFORE
+ *  validation and passes (a model_description of 42 validates
+ *  as '42'); validateBolItemRecord covers bol_id / flags /
+ *  position and expressly does NOT recheck these three fields.
+ *  The normal route only ever writes text here: createBol
+ *  inserts the line values (text) as they are. Measured
+ *  against the real Store: a real BOL line (model_description
+ *  'Widget X', rr_number '9912', weight '10 lb') whose dump was
+ *  mutated to model_description 42, rr_number 9912, weight 7.5
+ *  restored WITHOUT rejection and read back as modelDescription
+ *  '42.0', rrNumber '9912.0', weight '7.5' — SQLite TEXT
+ *  affinity converts a number bound as REAL to its decimal
+ *  form, so a crafted or corrupt backup silently degrades the
+ *  line, and the restored RR is no longer the searchable RR
+ *  (idx_bol_items_rr). Absent / null text fields stay valid:
+ *  the restore insert binds only present columns, so they fall
+ *  to the schema default (''). Quantity is already covered by
+ *  validateBol as a whole number and bol_id / flags / position
+ *  by validateBolItemRecord in the same loop — this gate
+ *  covers only the three text fields. */
+export function validateBolItemTextRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (rec.model_description !== undefined && rec.model_description !== null && typeof rec.model_description !== 'string') {
+    errors.push('BOL item model/description must be text.');
+  }
+  if (rec.rr_number !== undefined && rec.rr_number !== null && typeof rec.rr_number !== 'string') {
+    errors.push('BOL item RR number must be text.');
+  }
+  if (rec.weight !== undefined && rec.weight !== null && typeof rec.weight !== 'string') {
+    errors.push('BOL item weight must be text.');
+  }
+  return errors;
+}
+
 /** One bol_items row of a backup, checked by the restore gate
  *  (bay-restore-bol-items-validation). The BOL content gate above
  *  maps each document's items into validateBol, but that mapping
