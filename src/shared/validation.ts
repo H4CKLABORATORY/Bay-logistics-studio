@@ -881,3 +881,31 @@ export function validateBolItemRecord(rec: Record<string, unknown>): string[] {
   }
   return errors;
 }
+
+/** One warehouses row of a backup: its one TEXT content column
+ *  (name), checked by the restore gate
+ *  (bay-restore-warehouse-name-text). The restore loop maps each
+ *  warehouse row only into validateWarehouseDims, and that
+ *  validator checks the name only as non-empty via
+ *  String(w.name).trim(), so a NUMBER passes (a name of 42
+ *  validates as '42'); the dims themselves are checked as
+ *  numbers there. The normal route only ever writes text here:
+ *  createWarehouse inserts the name (text) as it is. Measured
+ *  against the real Store: a real warehouse ('Probe Warehouse')
+ *  whose dump was mutated to name 42 restored WITHOUT rejection
+ *  and read back as '42.0' — SQLite TEXT affinity converts a
+ *  number bound as REAL to its decimal form, so a crafted or
+ *  corrupt backup silently degrades the warehouse name (the
+ *  table's UNIQUE key and the name shown across the house).
+ *  Absent / null name stays valid for THIS gate: the restore
+ *  insert binds only present columns, and a missing or null
+ *  name is already rejected by validateWarehouseDims as
+ *  required in the same loop. created_at is a house timestamp
+ *  and stays out, as in the sister gates. */
+export function validateWarehouseTextRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (rec.name !== undefined && rec.name !== null && typeof rec.name !== 'string') {
+    errors.push('Warehouse name must be text.');
+  }
+  return errors;
+}

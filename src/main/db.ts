@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateLocationCapacity, validateLocationCode, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
+import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateLocationCapacity, validateLocationCode, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims, validateWarehouseTextRecord } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -1470,10 +1470,10 @@ export class Store {
       (Array.isArray(dump[t]) ? (dump[t] as Record<string, unknown>[]) : []);
     for (const row of invRows('warehouses')) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-      const whErrors = validateWarehouseDims({
+      const whErrors = [...validateWarehouseDims({
         name: row.name as string, widthM: row.width_m as number,
         depthM: row.depth_m as number, heightM: row.height_m as number,
-      });
+      }), ...validateWarehouseTextRecord(row)];
       if (whErrors.length) {
         throw new Error(`Backup rejected: invalid warehouse in backup: ${whErrors.join(' ')}`);
       }
