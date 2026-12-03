@@ -1330,11 +1330,30 @@ export class Store {
     // Run the same gates here, BEFORE the transaction opens, so a
     // rejected backup leaves the destination untouched. Other settings
     // keys are inert (only 'app' is ever read) and stay untouched.
+    // The gate below reaches only the 'app' row's value, but a
+    // settings row's SHAPE was never checked - measured against the
+    // real Store (pieza bay-restore-settings-row-shape): a row with
+    // a key but NO value fell only to the raw "NOT NULL constraint
+    // failed: settings.value" inside the transaction, a row with a
+    // NUMERIC key or a numeric value on a non-'app' key restored
+    // with NO error and was stored by SQLite TEXT affinity as text
+    // ('123' / '12345'), and an EMPTY row was silently dropped by
+    // the insert loop (a column-less row is skipped) while the
+    // restore reported success. The house writes exactly one
+    // settings shape (the seed and setSettings): a text key with a
+    // text value. Require that shape for EVERY settings row here,
+    // BEFORE the transaction opens; a non-'app' key with a proper
+    // text key/value stays allowed (inert, as before), and for the
+    // 'app' row the value message below is the one it always had.
     for (const row of dump.settings as Record<string, unknown>[]) {
-      if (!row || typeof row !== 'object' || Array.isArray(row) || row.key !== 'app') continue;
-      if (typeof row.value !== 'string') {
-        throw new Error('Backup rejected: settings "app" value must be text.');
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      if (typeof row.key !== 'string' || row.key === '') {
+        throw new Error('Backup rejected: settings row key must be text.');
       }
+      if (typeof row.value !== 'string') {
+        throw new Error(`Backup rejected: settings "${row.key}" value must be text.`);
+      }
+      if (row.key !== 'app') continue;
       let parsedSettings: unknown;
       try {
         parsedSettings = JSON.parse(row.value);
