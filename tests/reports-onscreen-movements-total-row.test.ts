@@ -97,9 +97,9 @@ describe('on-screen movements TOTAL footer (source checks)', () => {
     expect(count(rep, 'moveSummary.reduce((s, r) => s + r.moveQty, 0)')).toBe(1);
   });
 
-  it('the file now holds three footers and three TOTAL labels', () => {
-    expect(count(rep, '<tfoot>')).toBe(3);
-    expect(count(rep, '<strong>TOTAL</strong>')).toBe(3);
+  it('the file now holds four footers and four TOTAL labels', () => {
+    expect(count(rep, '<tfoot>')).toBe(4);
+    expect(count(rep, '<strong>TOTAL</strong>')).toBe(4);
   });
 
   it('the third footer sits after the Movements per SKU heading and its moveSummary body, and the BOLs footers stay intact', () => {

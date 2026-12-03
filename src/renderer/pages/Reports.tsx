@@ -175,6 +175,7 @@ export default function Reports() {
               <tbody>{invSummary.rows.map((r) => (
                 <tr key={r.sku}><td>{r.sku}</td><td>{r.name}</td><td>{r.totalQty}</td><td>{r.locationsUsed}</td></tr>
               ))}</tbody>
+              <tfoot><tr><td><strong>TOTAL</strong></td><td></td><td><strong>{invSummary.totalUnits}</strong></td><td><strong>{invSummary.locationsUsed}</strong></td></tr></tfoot>
             </table>
           )}
         </>
