@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateBolHistoryRecord, validateBolItemRecord, validateCatalogRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
+import { validateAppSettings, validateBol, validateBolHistoryRecord, validateBolItemRecord, validateCatalogRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateLocationCapacity, validateLocationCode, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -1550,13 +1550,13 @@ export class Store {
     const movLocationIds = new Set<unknown>(invRows('inv_locations').map((r) => (r && typeof r === 'object' ? r.id : undefined)));
     for (const row of invRows('inv_movements')) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-      const movErrors = validateMovementInput({
+      const movErrors = [...validateMovementInput({
         type: row.type as 'entry' | 'exit' | 'move',
         itemId: row.item_id as number, quantity: row.quantity as number,
         fromLocationId: (row.from_location_id as number | null) ?? null,
         toLocationId: (row.to_location_id as number | null) ?? null,
         bolId: (row.bol_id as number | null) ?? null,
-      });
+      }), ...validateMovementRecord(row)];
       if (!movErrors.length) {
         if (!movItemIds.has(row.item_id)) {
           movErrors.push('Movement item id must match an inventory item in the backup.');

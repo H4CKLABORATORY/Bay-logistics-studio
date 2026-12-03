@@ -611,6 +611,44 @@ export function validateInvHistoryRecord(rec: Record<string, unknown>): string[]
   return errors;
 }
 
+/** One inv_movements row of a backup: its three TEXT columns
+ *  (rr_number / user / note), checked by the restore gate
+ *  (bay-restore-movement-text-fields). The restore loop maps
+ *  each movement row only into validateMovementInput (type /
+ *  item_id / quantity / from / to / bol) and its reference
+ *  checks — these three text columns were covered by NOTHING
+ *  but the column whitelist. The normal route only ever
+ *  writes text here: the IPC coerces with String(m?.rrNumber
+ *  ?? '') / String(m?.note ?? '') and the user comes from the
+ *  session user, and recordMovement inserts those values as
+ *  they are. Measured against the real Store: a real entry
+ *  movement (rr '9912', user 'jane', note 'dock 3') whose dump
+ *  was mutated to rr_number 9912, user 42, note 7.5 restored
+ *  WITHOUT rejection and read back as rr '9912.0', user
+ *  '42.0', note '7.5' — SQLite TEXT affinity converts a
+ *  number bound as REAL to its decimal form, so the restored
+ *  RR is no longer the searchable RR (searchInventory looks
+ *  up rr_number, as does idx_inv_movements_rr): a crafted or
+ *  corrupt backup silently degrades the data. Absent / null
+ *  text fields stay valid: the restore insert binds only
+ *  present columns, so they fall to the schema default ('').
+ *  The SHAPE of the other fields is already covered by
+ *  validateMovementInput in the same loop — this gate covers
+ *  only the three text fields. */
+export function validateMovementRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (rec.rr_number !== undefined && rec.rr_number !== null && typeof rec.rr_number !== 'string') {
+    errors.push('Movement RR number must be text.');
+  }
+  if (rec.user !== undefined && rec.user !== null && typeof rec.user !== 'string') {
+    errors.push('Movement user must be text.');
+  }
+  if (rec.note !== undefined && rec.note !== null && typeof rec.note !== 'string') {
+    errors.push('Movement note must be text.');
+  }
+  return errors;
+}
+
 /** One bol_items row of a backup, checked by the restore gate
  *  (bay-restore-bol-items-validation). The BOL content gate above
  *  maps each document's items into validateBol, but that mapping
