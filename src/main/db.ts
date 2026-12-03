@@ -1303,6 +1303,25 @@ export class Store {
     for (const t of required) {
       if (!Array.isArray(dump[t])) throw new Error(`Backup is missing table "${t}"`);
     }
+    // The required tables above reject a non-array value outright,
+    // but the OPTIONAL inventory tables never got that check -
+    // measured against the real Store (pieza
+    // bay-restore-optional-table-shape): a backup whose warehouses
+    // value was the TEXT 'garbage' restored with NO error at all,
+    // and because invRows()/present() treat a non-array as absent,
+    // the destination kept its OWN warehouse while every other table
+    // was replaced from the backup - a silent mix of two datasets
+    // presented as a successful restore; an inv_stock object, a null
+    // inv_history and a numeric inv_movements behaved the same way.
+    // A pre-Phase-4 (v1) backup OMITS these keys entirely and must
+    // keep restoring, so only a PRESENT non-array value rejects,
+    // here, BEFORE the transaction opens, with the table named.
+    // The users table stays out (security fence of this route).
+    for (const t of INVENTORY_TABLES) {
+      if (dump[t] !== undefined && !Array.isArray(dump[t])) {
+        throw new Error(`Backup rejected: table "${t}" in backup must be an array of rows.`);
+      }
+    }
     // The settings table carries the whole AppSettings object as JSON
     // text in its 'app' row. Inserting it verbatim would bypass every
     // gate settings:set applies (brandName, numbering, print, company,
