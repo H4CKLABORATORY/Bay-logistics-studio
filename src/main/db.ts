@@ -1759,12 +1759,28 @@ export class Store {
     // rejected backup leaves the destination untouched and says what
     // is duplicated. The users table stays out (security fence of this
     // route: account rows are never gated here).
+    // The duplicate loop below checks that a present row id does not
+    // repeat, but never its SHAPE - measured against the real Store
+    // (pieza bay-restore-row-id-shape): a customer id of -3 and of 0
+    // restored WITHOUT rejection and read back verbatim (every id the
+    // house writes comes from AUTOINCREMENT, so it is always >= 1; no
+    // backup the house produces can carry a zero or negative id),
+    // while a TEXT id ('garbage') and a fractional id (2.5) fell only
+    // to the raw "datatype mismatch" inside the transaction, naming
+    // neither the table nor the row. Require a present id to be a
+    // positive integer here, BEFORE the transaction opens, with the
+    // table named; an absent / null id stays valid (the restore
+    // insert binds only present columns and AUTOINCREMENT assigns
+    // one, as legacy partial dumps rely on).
     const dupTables = [...required, ...INVENTORY_TABLES, ...Object.keys(CATALOG_TABLES)];
     for (const t of dupTables) {
       const seenIds = new Set<unknown>();
       for (const row of invRows(t)) {
         if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
         if (row.id === undefined || row.id === null) continue;
+        if (!Number.isInteger(row.id) || (row.id as number) <= 0) {
+          throw new Error(`Backup rejected: invalid row in backup: Table "${t}" row id must be a positive integer.`);
+        }
         if (seenIds.has(row.id)) {
           throw new Error(`Backup rejected: invalid row in backup: Table "${t}" has a duplicated id ${String(row.id)} in the backup.`);
         }
