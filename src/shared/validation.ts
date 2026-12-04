@@ -806,6 +806,39 @@ export function validatePalletBoxCodeRecord(rec: Record<string, unknown>, label:
   return errors;
 }
 
+/** One warehouses row of a backup: the exact FORM of its
+ *  name, checked by the restore gate
+ *  (bay-restore-warehouse-name-form). The restore loop
+ *  checks the name with validateWarehouseDims, which only
+ *  requires non-blank text after trimming
+ *  (!String(name).trim()), and with
+ *  validateWarehouseTextRecord, which checks only the
+ *  TYPE, so the name's own exact shape was never checked:
+ *  measured against the real Store, a PADDED name
+ *  ' Main Warehouse ', a leading-space name and a
+ *  trailing-tab name all restored with NO rejection and
+ *  read back verbatim with their padding. The house
+ *  writes exactly one name shape: the IPC route trims
+ *  the name (String(w.name).trim() in warehouse:create)
+ *  before createWarehouse stores it and the seed writes
+ *  'Main Warehouse', so no backup the house produces can
+ *  carry a padded name — and the name is the table's
+ *  UNIQUE key, so a padded copy is a different key that
+ *  the house's own duplicate check never matches. A
+ *  non-text / absent / null / blank name stays valid for
+ *  THIS gate: validateWarehouseTextRecord and
+ *  validateWarehouseDims in the same loop already reject
+ *  those with their own messages. created_at is a house
+ *  timestamp and stays out, as in the sister gates. */
+export function validateWarehouseNameRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (typeof rec.name === 'string' && rec.name.trim() !== ''
+    && rec.name !== rec.name.trim()) {
+    errors.push('Warehouse name must be trimmed text.');
+  }
+  return errors;
+}
+
 /** One bol_documents row of a backup: its sixteen TEXT
  *  content columns (bol_number / date / job_number / ship_from /
  *  delivery_address / request_by / truck_trailer / bill_to /

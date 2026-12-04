@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateCatalogTextRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateInvItemSkuRecord, validateLocationCapacity, validateLocationCode, validateLocationCodeRecord, validateLocationTextRecord, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validatePalletBoxCodeRecord, validateStockRecord, validateTemplateRecord, validateWarehouseDims, validateWarehouseTextRecord } from '../shared/validation';
+import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateCatalogTextRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateInvItemSkuRecord, validateLocationCapacity, validateLocationCode, validateLocationCodeRecord, validateLocationTextRecord, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validatePalletBoxCodeRecord, validateStockRecord, validateTemplateRecord, validateWarehouseDims, validateWarehouseNameRecord, validateWarehouseTextRecord } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -1511,7 +1511,7 @@ export class Store {
       const whErrors = [...validateWarehouseDims({
         name: row.name as string, widthM: row.width_m as number,
         depthM: row.depth_m as number, heightM: row.height_m as number,
-      }), ...validateWarehouseTextRecord(row)];
+      }), ...validateWarehouseTextRecord(row), ...validateWarehouseNameRecord(row)];
       if (whErrors.length) {
         throw new Error(`Backup rejected: invalid warehouse in backup: ${whErrors.join(' ')}`);
       }
