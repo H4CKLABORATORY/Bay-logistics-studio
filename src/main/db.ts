@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateCatalogTextRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateLocationCapacity, validateLocationCode, validateLocationCodeRecord, validateLocationTextRecord, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims, validateWarehouseTextRecord } from '../shared/validation';
+import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateCatalogTextRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateInvItemSkuRecord, validateLocationCapacity, validateLocationCode, validateLocationCodeRecord, validateLocationTextRecord, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims, validateWarehouseTextRecord } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -1563,7 +1563,7 @@ export class Store {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
       const itemErrors = [...validateInvItem({
         sku: row.sku as string, name: row.name as string, weight: row.weight as string,
-      }), ...validateInvItemRecord(row)];
+      }), ...validateInvItemRecord(row), ...validateInvItemSkuRecord(row)];
       if (itemErrors.length) {
         throw new Error(`Backup rejected: invalid inventory item in backup: ${itemErrors.join(' ')}`);
       }

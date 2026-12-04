@@ -746,6 +746,36 @@ export function validateInvItemRecord(rec: Record<string, unknown>): string[] {
   return errors;
 }
 
+/** One inv_items row of a backup: the exact FORM of its
+ *  SKU, checked by the restore gate
+ *  (bay-restore-item-sku-form). The restore loop checks
+ *  the SKU with validateInvItem / validateSku, but that
+ *  validator trims BEFORE testing the format
+ *  (SKU_RE.test(sku.trim())), so the SKU's own exact
+ *  shape was never checked: measured against the real
+ *  Store, a PADDED SKU ' IT-1 ', a leading-space SKU
+ *  ' IT-1' and a trailing-tab SKU restored with NO
+ *  rejection and read back verbatim with their padding.
+ *  The house writes exactly one SKU shape: the IPC
+ *  route trims it (String(it.sku).trim()) before
+ *  createInvItem stores it, so no backup the house
+ *  produces can carry a padded SKU — and the SKU is
+ *  the table's UNIQUE key and the item's search key,
+ *  so a padded copy is a different key that the
+ *  house's own lookups never find. A non-text / absent
+ *  / null / blank SKU stays valid for THIS gate:
+ *  validateSku in the same loop already rejects those
+ *  with its own message. created_at is a house
+ *  timestamp and stays out, as in the sister gates. */
+export function validateInvItemSkuRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (typeof rec.sku === 'string' && rec.sku.trim() !== ''
+    && rec.sku !== rec.sku.trim()) {
+    errors.push('Item SKU must be trimmed text.');
+  }
+  return errors;
+}
+
 /** One bol_documents row of a backup: its sixteen TEXT
  *  content columns (bol_number / date / job_number / ship_from /
  *  delivery_address / request_by / truck_trailer / bill_to /
