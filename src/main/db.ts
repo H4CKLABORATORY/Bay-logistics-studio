@@ -1859,6 +1859,40 @@ export class Store {
         seenVals.add(v);
       }
     }
+    // The per-row gate above validates each item's position on its
+    // own (a whole number of 0 or more), but never the SET of
+    // positions within one BOL — measured against the real Store
+    // (pieza bay-restore-bol-item-position-set), a second line
+    // carrying position 0, a third line carrying position 5 and two
+    // lines carrying NO position (both falling to the schema
+    // DEFAULT 0) all restored with NO rejection and were stored
+    // verbatim as 0/0/2, 0/1/5 and 0/0/0. The house writes exactly
+    // one position set per BOL: insertItems is the only writer of
+    // bol_items.position and stores each line's zero-based index
+    // (items.forEach((it, idx) => ... idx)), so a BOL with n lines
+    // always carries exactly 0..n-1 — and rowToBol reads the lines
+    // back ORDER BY position, so the stored set IS the printed
+    // order's declared source. Require that exact set here, BEFORE
+    // the transaction opens, with the row's EFFECTIVE position
+    // (an absent position binds the schema default 0 at insert,
+    // exactly as the stored rows above measured; a null position
+    // is already rejected by validateBolItemRecord in the loop
+    // above). Orphan rows never reach this check: the loop above
+    // already rejected any bol_id matching no document.
+    const positionsByBol = new Map<unknown, number[]>();
+    for (const row of dump.bol_items as Record<string, unknown>[]) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const list = positionsByBol.get(row.bol_id) ?? [];
+      list.push((row.position as number | null | undefined) ?? 0);
+      positionsByBol.set(row.bol_id, list);
+    }
+    for (const [bolId, positions] of positionsByBol) {
+      const sorted = [...positions].sort((x, y) => x - y);
+      const exact = sorted.every((p, i) => p === i);
+      if (!exact) {
+        throw new Error(`Backup rejected: invalid BOL item in backup: BOL item positions for BOL id ${String(bolId)} must be exactly 0 to ${positions.length - 1} with no duplicates or gaps.`);
+      }
+    }
     const present = (t: string) => Array.isArray(dump[t]);
     // Parent-first insert order.
     const insertOrder = ['settings', 'templates', 'users', 'warehouses', 'inv_locations', 'inv_items',
