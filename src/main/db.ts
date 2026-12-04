@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateCatalogTextRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateInvItemSkuRecord, validateLocationCapacity, validateLocationCode, validateLocationCodeRecord, validateLocationTextRecord, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validateStockRecord, validateTemplateRecord, validateWarehouseDims, validateWarehouseTextRecord } from '../shared/validation';
+import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateCatalogTextRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemRecord, validateInvItemSkuRecord, validateLocationCapacity, validateLocationCode, validateLocationCodeRecord, validateLocationTextRecord, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validatePalletBoxCodeRecord, validateStockRecord, validateTemplateRecord, validateWarehouseDims, validateWarehouseTextRecord } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -1626,6 +1626,7 @@ export class Store {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
       const palletErrors: string[] = [];
       if (typeof row.code !== 'string' || !row.code.trim()) palletErrors.push('Pallet code is required.');
+      palletErrors.push(...validatePalletBoxCodeRecord(row, 'Pallet'));
       palletErrors.push(...validateFiniteCoords('Pallet', row.x, row.y, row.z));
       palletErrors.push(...validateOptionalPositiveId('Pallet location id', row.location_id));
       if (structLocationIds && Number.isInteger(row.location_id) && (row.location_id as number) > 0
@@ -1640,6 +1641,7 @@ export class Store {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
       const boxErrors: string[] = [];
       if (typeof row.code !== 'string' || !row.code.trim()) boxErrors.push('Box code is required.');
+      boxErrors.push(...validatePalletBoxCodeRecord(row, 'Box'));
       boxErrors.push(...validateFiniteCoords('Box', row.x, row.y, row.z));
       boxErrors.push(...validateOptionalPositiveId('Box pallet id', row.pallet_id));
       boxErrors.push(...validateOptionalPositiveId('Box location id', row.location_id));

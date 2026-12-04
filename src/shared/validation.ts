@@ -776,6 +776,36 @@ export function validateInvItemSkuRecord(rec: Record<string, unknown>): string[]
   return errors;
 }
 
+/** One inv_pallets / inv_boxes row of a backup: the exact
+ *  FORM of its code, checked by the restore gate
+ *  (bay-restore-pallet-box-code-form). The restore loops
+ *  check the code only as required text (typeof string and
+ *  non-blank after trim), so the code's own exact shape was
+ *  never checked: measured against the real Store, a PADDED
+ *  pallet code ' PLT-1 ', a leading-space code and a
+ *  trailing-tab code, and a PADDED box code ' BOX-1 ' and a
+ *  trailing-tab box code, all restored with NO rejection
+ *  and read back verbatim with their padding. The house
+ *  writes exactly one code shape: the IPC routes trim the
+ *  code (code.trim() in pallet:create / box:create) before
+ *  createPallet / createBox store it, so no backup the house
+ *  produces can carry a padded code — and the code is each
+ *  table's UNIQUE key and its lookup key, so a padded copy
+ *  is a different key that the house's own lookups never
+ *  find. A non-text / absent / null / blank code stays
+ *  valid for THIS gate: the required check in the same loop
+ *  already rejects those with its own message. created_at
+ *  is a house timestamp and stays out, as in the sister
+ *  gates. */
+export function validatePalletBoxCodeRecord(rec: Record<string, unknown>, label: 'Pallet' | 'Box'): string[] {
+  const errors: string[] = [];
+  if (typeof rec.code === 'string' && rec.code.trim() !== ''
+    && rec.code !== rec.code.trim()) {
+    errors.push(`${label} code must be trimmed text.`);
+  }
+  return errors;
+}
+
 /** One bol_documents row of a backup: its sixteen TEXT
  *  content columns (bol_number / date / job_number / ship_from /
  *  delivery_address / request_by / truck_trailer / bill_to /
