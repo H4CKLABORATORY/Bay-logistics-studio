@@ -13,7 +13,7 @@ import type { ReportBolRow, ReportInventoryResult, ReportMovementRow } from '../
 import { DEFAULT_SETTINGS } from '../shared/types';
 import { BASE_TEMPLATES } from '../shared/templates';
 import { DEFAULT_WAREHOUSE_DIMS } from '../shared/warehouse3d';
-import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryActionRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateCatalogTextRecord, validateFiniteCoords, validateInvHistoryRecord, validateInvItem, validateInvItemNameRecord, validateInvItemRecord, validateInvItemSkuRecord, validateLocationCapacity, validateLocationCode, validateLocationCodeRecord, validateLocationTextRecord, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validatePalletBoxCodeRecord, validateStockRecord, validateTemplateRecord, validateWarehouseDims, validateWarehouseNameRecord, validateWarehouseTextRecord } from '../shared/validation';
+import { validateAppSettings, validateBol, validateBolDocumentRecord, validateBolHistoryActionRecord, validateBolHistoryRecord, validateBolItemRecord, validateBolItemTextRecord, validateCatalogRecord, validateCatalogTextRecord, validateFiniteCoords, validateInvHistoryActionRecord, validateInvHistoryRecord, validateInvItem, validateInvItemNameRecord, validateInvItemRecord, validateInvItemSkuRecord, validateLocationCapacity, validateLocationCode, validateLocationCodeRecord, validateLocationTextRecord, validateMovementRecord, validateMovementInput, validateOptionalPositiveId, validatePalletBoxCodeRecord, validateStockRecord, validateTemplateRecord, validateWarehouseDims, validateWarehouseNameRecord, validateWarehouseTextRecord } from '../shared/validation';
 import { parseLocationCode } from '../shared/inventory';
 
 export const INVENTORY_TABLES = ['warehouses', 'inv_locations', 'inv_items', 'inv_pallets', 'inv_boxes', 'inv_stock', 'inv_movements', 'inv_history'];
@@ -1781,7 +1781,7 @@ export class Store {
     }
     for (const row of invRows('inv_history')) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-      const invHistErrors = validateInvHistoryRecord(row);
+      const invHistErrors = [...validateInvHistoryRecord(row), ...validateInvHistoryActionRecord(row)];
       if (invHistErrors.length) {
         throw new Error(`Backup rejected: invalid inventory history row in backup: ${invHistErrors.join(' ')}`);
       }

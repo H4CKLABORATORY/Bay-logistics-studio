@@ -690,6 +690,51 @@ export function validateInvHistoryRecord(rec: Record<string, unknown>): string[]
   return errors;
 }
 
+/** One inv_history row of a backup: the exact PAIRS of its
+ *  (entity_type, action), checked by the restore gate
+ *  (bay-restore-inv-history-action-set). The restore loop
+ *  checks the row with validateInvHistoryRecord, which only
+ *  requires non-blank text for entity_type and action, so a
+ *  pair the house never writes was never checked: measured
+ *  against the real Store, an entity_type of 'warehouse'
+ *  with action 'created', a 'movement' with action
+ *  'created', a 'location' with action 'entry' and a
+ *  'movement' with action 'teleported' all restored with
+ *  NO rejection and read back verbatim through
+ *  listInvHistory. The house writes exactly two pairs:
+ *  logInvHistory is called only from createLocation, with
+ *  entity_type 'location' and action 'created', and from
+ *  recordMovement, with entity_type 'movement' and action
+ *  the movement type ('entry', 'exit' or 'move'), so no
+ *  backup the house produces can carry another pair — and
+ *  the pair is what the history views and the dashboard's
+ *  recent-activity feed show, so a foreign pair reads as
+ *  an event the house never recorded. A non-text / absent /
+ *  null / blank entity_type or action stays valid for THIS
+ *  gate: validateInvHistoryRecord in the same loop already
+ *  rejects those with its own message. created_at is a
+ *  house timestamp and stays out, as in the sister gates. */
+export function validateInvHistoryActionRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  const ENTITY_TYPES = ['location', 'movement'];
+  const MOVEMENT_ACTIONS = ['entry', 'exit', 'move'];
+  if (typeof rec.entity_type === 'string' && rec.entity_type.trim() !== ''
+    && !ENTITY_TYPES.includes(rec.entity_type)) {
+    errors.push(`Inventory history entity type must be one of: ${ENTITY_TYPES.join(', ')}.`);
+  }
+  if (rec.entity_type === 'location'
+    && typeof rec.action === 'string' && rec.action.trim() !== ''
+    && rec.action !== 'created') {
+    errors.push('Inventory history action for a location must be: created.');
+  }
+  if (rec.entity_type === 'movement'
+    && typeof rec.action === 'string' && rec.action.trim() !== ''
+    && !MOVEMENT_ACTIONS.includes(rec.action)) {
+    errors.push(`Inventory history action for a movement must be one of: ${MOVEMENT_ACTIONS.join(', ')}.`);
+  }
+  return errors;
+}
+
 /** One inv_movements row of a backup: its three TEXT columns
  *  (rr_number / user / note), checked by the restore gate
  *  (bay-restore-movement-text-fields). The restore loop maps
