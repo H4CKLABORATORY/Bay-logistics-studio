@@ -1365,6 +1365,32 @@ export class Store {
         throw new Error(`Backup rejected: invalid settings in backup: ${settingsErrors.join(' ')}`);
       }
     }
+    // The loop above checks every settings row's SHAPE and the
+    // 'app' row's CONTENT when it is there, but never that an
+    // 'app' row is PRESENT at all — measured against the real
+    // Store (pieza bay-restore-settings-app-row): a backup whose
+    // settings were an empty array, whose only row's key was
+    // padded (' app '), renamed ('config') or uppercased
+    // ('APP'), or which carried only an inert key, restored with
+    // NO rejection, and because the insert loop deletes the
+    // destination's settings first, the destination silently
+    // fell back to the DEFAULT settings (getSettings reads only
+    // the exact 'app' key and reseeds the defaults when it is
+    // absent) — a restore that reports success while discarding
+    // every setting the backup was supposed to carry. The house
+    // writes exactly one settings shape: the seed and
+    // saveSettings write only the 'app' key, so every backup
+    // dumpAll produces carries that row. Require it here,
+    // BEFORE the transaction opens, the same presence treatment
+    // the templates gate below gives every base template key;
+    // extra non-'app' keys stay allowed (inert, as above).
+    const hasAppSettingsRow = (dump.settings as Record<string, unknown>[]).some(
+      (row) => !!row && typeof row === 'object' && !Array.isArray(row) && row.key === 'app',
+    );
+    if (!hasAppSettingsRow) {
+      throw new Error('Backup rejected: settings "app" row is missing from the backup.');
+    }
+
     // The same bypass existed for CONTENT: the column whitelist below
     // checks only the SHAPE of the other tables, so a crafted or corrupt
     // backup restored BOLs and catalog records that the normal write
