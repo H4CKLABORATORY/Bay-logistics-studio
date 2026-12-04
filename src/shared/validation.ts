@@ -474,6 +474,16 @@ export function validateCatalogTextRecord(kind: string, rec: Record<string, unkn
   return errors;
 }
 
+/** One templates row of a backup, checked by the restore gate
+ *  (bay-restore-templates-validation) and by the template
+ *  update route. Explicit null is NOT absent (pieza
+ *  bay-restore-explicit-null-notnull): a present null flag
+ *  (has_warehouse_checks / has_internal_signatures /
+ *  has_delivery_receipt) is bound by the insert and fell only
+ *  to the raw "NOT NULL constraint failed" error — measured
+ *  against the real Store for all three flags. A null flag now
+ *  fails the flag check below as a value other than 0 or 1;
+ *  only a truly absent flag falls to the schema default (0). */
 export function validateTemplateRecord(rec: Record<string, unknown>): string[] {
   const errors: string[] = [];
   if (typeof rec.key !== 'string' || !BASE_TEMPLATES.some((t) => t.key === rec.key)) {
@@ -530,7 +540,7 @@ export function validateTemplateRecord(rec: Record<string, unknown>): string[] {
   ];
   for (const [col, label] of FLAGS) {
     const v = rec[col];
-    if (v !== undefined && v !== null && v !== 0 && v !== 1) {
+    if (v !== undefined && v !== 0 && v !== 1) {
       errors.push(`Template ${label} flag must be 0 or 1.`);
     }
   }
@@ -557,7 +567,15 @@ export function validateTemplateRecord(rec: Record<string, unknown>): string[] {
  *  the restore insert binds only present columns, so they fall to
  *  the schema defaults (0). Existence of a positive pallet/box id is
  *  NOT checked — no house route checks it either (applyStock stores
- *  the ids a movement carries); this gate fixes the SHAPE only. */
+ *  the ids a movement carries); this gate fixes the SHAPE only.
+ *  Explicit null is NOT absent (pieza
+ *  bay-restore-explicit-null-notnull): the restore insert binds
+ *  a present null, so a null quantity / pallet_id / box_id fell
+ *  only to the raw "NOT NULL constraint failed" error inside
+ *  the transaction — measured against the real Store for all
+ *  three columns. This gate now rejects an explicit null with
+ *  the same message as any other invalid value for the field;
+ *  only a truly absent column falls to the schema default. */
 export function validateStockRecord(rec: Record<string, unknown>): string[] {
   const errors: string[] = [];
   if (!Number.isInteger(rec.item_id) || (rec.item_id as number) <= 0) {
@@ -566,16 +584,16 @@ export function validateStockRecord(rec: Record<string, unknown>): string[] {
   if (!Number.isInteger(rec.location_id) || (rec.location_id as number) <= 0) {
     errors.push('Stock location id must be a positive integer.');
   }
-  if (rec.quantity !== undefined && rec.quantity !== null
-    && (!Number.isInteger(rec.quantity) || (rec.quantity as number) < 0)) {
+  if (rec.quantity === null
+    || (rec.quantity !== undefined && (!Number.isInteger(rec.quantity) || (rec.quantity as number) < 0))) {
     errors.push('Stock quantity must be a whole number of 0 or more.');
   }
-  if (rec.pallet_id !== undefined && rec.pallet_id !== null
-    && (!Number.isInteger(rec.pallet_id) || (rec.pallet_id as number) < 0)) {
+  if (rec.pallet_id === null
+    || (rec.pallet_id !== undefined && (!Number.isInteger(rec.pallet_id) || (rec.pallet_id as number) < 0))) {
     errors.push('Stock pallet id must be a whole number of 0 or more when given.');
   }
-  if (rec.box_id !== undefined && rec.box_id !== null
-    && (!Number.isInteger(rec.box_id) || (rec.box_id as number) < 0)) {
+  if (rec.box_id === null
+    || (rec.box_id !== undefined && (!Number.isInteger(rec.box_id) || (rec.box_id as number) < 0))) {
     errors.push('Stock box id must be a whole number of 0 or more when given.');
   }
   return errors;
@@ -601,7 +619,14 @@ export function validateStockRecord(rec: Record<string, unknown>): string[] {
  *  the schema defaults (''). Existence of the BOL id is NOT
  *  checked — a deleted BOL's history rows legitimately outlive
  *  the BOL itself (the 'deleted' action), so this gate fixes the
- *  SHAPE only, exactly as the stock gate does. */
+ *  SHAPE only, exactly as the stock gate does. Explicit null
+ *  is NOT absent (pieza bay-restore-explicit-null-notnull): a
+ *  present null username is bound by the restore insert and
+ *  fell only to the raw "NOT NULL constraint failed:
+ *  bol_history.username" error — measured against the real
+ *  Store. A null username now fails this gate as non-text;
+ *  only a truly absent username falls to the schema
+ *  default (''). */
 export function validateBolHistoryRecord(rec: Record<string, unknown>): string[] {
   const errors: string[] = [];
   if (!Number.isInteger(rec.bol_id) || (rec.bol_id as number) <= 0) {
@@ -616,7 +641,7 @@ export function validateBolHistoryRecord(rec: Record<string, unknown>): string[]
   if (rec.detail !== undefined && rec.detail !== null && typeof rec.detail !== 'string') {
     errors.push('BOL history detail must be text.');
   }
-  if (rec.username !== undefined && rec.username !== null && typeof rec.username !== 'string') {
+  if (rec.username === null || (rec.username !== undefined && typeof rec.username !== 'string')) {
     errors.push('BOL history username must be text.');
   }
   return errors;
@@ -669,7 +694,13 @@ export function validateBolHistoryActionRecord(rec: Record<string, unknown>): st
  *  and text detail / username. Absent detail / username stay
  *  valid (schema defaults ''), and existence of the entity id is
  *  NOT checked — history rows outlive the entities they describe;
- *  this gate fixes the SHAPE only. */
+ *  this gate fixes the SHAPE only. Explicit null is NOT
+ *  absent (pieza bay-restore-explicit-null-notnull): a present
+ *  null username is bound by the restore insert and fell only
+ *  to the raw "NOT NULL constraint failed: inv_history.username"
+ *  error — measured against the real Store. A null username
+ *  now fails this gate as non-text; only a truly absent
+ *  username falls to the schema default (''). */
 export function validateInvHistoryRecord(rec: Record<string, unknown>): string[] {
   const errors: string[] = [];
   if (typeof rec.entity_type !== 'string' || !rec.entity_type.trim()) {
@@ -684,7 +715,7 @@ export function validateInvHistoryRecord(rec: Record<string, unknown>): string[]
   if (rec.detail !== undefined && rec.detail !== null && typeof rec.detail !== 'string') {
     errors.push('Inventory history detail must be text.');
   }
-  if (rec.username !== undefined && rec.username !== null && typeof rec.username !== 'string') {
+  if (rec.username === null || (rec.username !== undefined && typeof rec.username !== 'string')) {
     errors.push('Inventory history username must be text.');
   }
   return errors;

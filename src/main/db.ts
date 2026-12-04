@@ -1540,6 +1540,17 @@ export class Store {
         locErrors.push('A valid warehouse is required.');
       }
       locErrors.push(...validateLocationCapacity(row.capacity));
+      // Explicit null is NOT absent (pieza
+      // bay-restore-explicit-null-notnull): validateLocationCapacity
+      // is the input gate, where null means "no limit given", but a
+      // present null in a backup is bound by the restore insert and
+      // fell only to the raw "NOT NULL constraint failed:
+      // inv_locations.capacity" error — measured against the real
+      // Store. Reject it here with the capacity message; only a
+      // truly absent capacity falls to the schema default (0).
+      if (row.capacity === null) {
+        locErrors.push('Location capacity must be a whole number of 0 or more (0 means no limit).');
+      }
       if (locWarehouseIds && Number.isInteger(row.warehouse_id) && (row.warehouse_id as number) > 0
         && !locWarehouseIds.has(row.warehouse_id)) {
         locErrors.push('Location warehouse id must match a warehouse in the backup.');
