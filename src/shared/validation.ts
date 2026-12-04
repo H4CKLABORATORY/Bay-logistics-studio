@@ -622,6 +622,38 @@ export function validateBolHistoryRecord(rec: Record<string, unknown>): string[]
   return errors;
 }
 
+/** One bol_history row of a backup: the exact SET of its
+ *  action, checked by the restore gate
+ *  (bay-restore-bol-history-action-set). The restore loop
+ *  checks the action with validateBolHistoryRecord, which
+ *  only requires non-blank text, so an action the house
+ *  never writes was never checked: measured against the
+ *  real Store, an action of 'teleported', a case variant
+ *  'Created' and a padded 'created ' all restored with NO
+ *  rejection and read back verbatim through listHistory
+ *  and the dashboard's recent-activity feed. The house
+ *  writes exactly four actions: logHistory is called only
+ *  from the BOL create / update / delete / duplicate
+ *  routes, with 'created', 'updated', 'deleted' and
+ *  'duplicated', so no backup the house produces can
+ *  carry another action — and the action is what the
+ *  history views and the recent-activity feed show, so a
+ *  foreign action reads as an event the house never
+ *  recorded. A non-text / absent / null / blank action
+ *  stays valid for THIS gate: validateBolHistoryRecord
+ *  in the same loop already rejects those with its own
+ *  message. created_at is a house timestamp and stays
+ *  out, as in the sister gates. */
+export function validateBolHistoryActionRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  const ACTIONS = ['created', 'updated', 'deleted', 'duplicated'];
+  if (typeof rec.action === 'string' && rec.action.trim() !== ''
+    && !ACTIONS.includes(rec.action)) {
+    errors.push(`BOL history action must be one of: ${ACTIONS.join(', ')}.`);
+  }
+  return errors;
+}
+
 /** One inv_history row of a backup, checked by the restore gate
  *  (bay-restore-history-validation). The inventory twin of the BOL
  *  history gate above: measured against the real Store, a blank
