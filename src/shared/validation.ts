@@ -776,6 +776,40 @@ export function validateInvItemSkuRecord(rec: Record<string, unknown>): string[]
   return errors;
 }
 
+/** One inv_items row of a backup: the exact FORM of its
+ *  name, checked by the restore gate
+ *  (bay-restore-item-name-form). The restore loop
+ *  checks the name with validateInvItem, which only
+ *  requires non-blank text after trimming
+ *  (!String(name).trim()), and with
+ *  validateInvItemRecord, which checks only the TYPE,
+ *  so the name's own exact shape was never checked:
+ *  measured against the real Store, a PADDED name
+ *  ' Probe Item ', a leading-space name and a
+ *  trailing-tab name all restored with NO rejection
+ *  and read back verbatim with their padding. The house
+ *  writes exactly one name shape: the IPC route trims
+ *  the name (String(it.name).trim() in
+ *  inventory:item-create) before createInvItem stores
+ *  it, so no backup the house produces can carry a
+ *  padded name — and the name is what the item lists
+ *  and searches show, so a padded copy reads as a
+ *  different item from the one the house wrote. A
+ *  non-text / absent / null / blank name stays valid
+ *  for THIS gate: validateInvItemRecord and
+ *  validateInvItem in the same loop already reject
+ *  those with their own messages. created_at is a
+ *  house timestamp and stays out, as in the sister
+ *  gates. */
+export function validateInvItemNameRecord(rec: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  if (typeof rec.name === 'string' && rec.name.trim() !== ''
+    && rec.name !== rec.name.trim()) {
+    errors.push('Item name must be trimmed text.');
+  }
+  return errors;
+}
+
 /** One inv_pallets / inv_boxes row of a backup: the exact
  *  FORM of its code, checked by the restore gate
  *  (bay-restore-pallet-box-code-form). The restore loops
